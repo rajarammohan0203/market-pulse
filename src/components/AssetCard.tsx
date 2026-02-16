@@ -1,0 +1,69 @@
+import { TrendingUp, TrendingDown } from "lucide-react";
+import { Card } from "@/components/ui/card";
+import { Sparkline } from "@/components/Sparkline";
+import { Asset } from "@/hooks/useMarketData";
+
+interface AssetCardProps {
+  asset: Asset;
+  onClick?: () => void;
+}
+
+export const AssetCard = ({ asset, onClick }: AssetCardProps) => {
+  const isPositive = asset.changePercent >= 0;
+  const highLowPercent = asset.high24h !== asset.low24h
+    ? ((asset.price - asset.low24h) / (asset.high24h - asset.low24h)) * 100
+    : 50;
+
+  return (
+    <Card
+      onClick={onClick}
+      className={`price-card p-4 bg-card border-border cursor-pointer relative overflow-hidden ${
+        asset.flashDirection === "up" ? "flash-positive" : asset.flashDirection === "down" ? "flash-negative" : ""
+      }`}
+    >
+      <div className="flex items-start justify-between mb-3">
+        <div>
+          <p className="text-xs text-muted-foreground font-medium tracking-wider uppercase">{asset.symbol}</p>
+          <h3 className="text-sm font-semibold text-foreground mt-0.5">{asset.name}</h3>
+        </div>
+        <Sparkline data={asset.sparkline} positive={isPositive} width={64} height={28} />
+      </div>
+
+      <div className="flex items-end justify-between">
+        <div>
+          <p className="text-xl font-bold font-mono text-foreground">
+            {asset.unit.startsWith("₹")
+              ? `₹${asset.price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
+              : asset.unit.startsWith("$")
+              ? `$${asset.price.toLocaleString("en-US", { maximumFractionDigits: 2 })}`
+              : asset.price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+          </p>
+          <span className="text-[10px] text-muted-foreground">{asset.unit}</span>
+        </div>
+
+        <div className={`flex items-center gap-1 text-xs font-mono font-semibold px-2 py-1 rounded-md ${
+          isPositive
+            ? "text-positive bg-positive/10"
+            : "text-negative bg-negative/10"
+        }`}>
+          {isPositive ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
+          {isPositive ? "+" : ""}{asset.changePercent.toFixed(2)}%
+        </div>
+      </div>
+
+      {/* High/Low bar */}
+      <div className="mt-3 space-y-1">
+        <div className="flex justify-between text-[10px] text-muted-foreground font-mono">
+          <span>L: {asset.low24h.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</span>
+          <span>H: {asset.high24h.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</span>
+        </div>
+        <div className="h-1 bg-muted rounded-full overflow-hidden">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-negative via-accent to-positive transition-all duration-500"
+            style={{ width: `${Math.max(2, Math.min(98, highLowPercent))}%` }}
+          />
+        </div>
+      </div>
+    </Card>
+  );
+};
