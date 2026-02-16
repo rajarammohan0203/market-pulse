@@ -2,104 +2,59 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Definition of the design system. All colors, gradients, fonts, etc should be defined here. 
-All colors MUST be HSL.
-*/
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700;800&display=swap');
 
 @layer base {
   :root {
-    --background: 0 0% 98%;
-    --foreground: 220 13% 18%;
+    --background: 220 15% 7%;
+    --foreground: 210 20% 92%;
 
-    --card: 0 0% 100%;
-    --card-foreground: 220 13% 18%;
+    --card: 220 15% 10%;
+    --card-foreground: 210 20% 92%;
 
-    --popover: 0 0% 100%;
-    --popover-foreground: 220 13% 18%;
+    --popover: 220 15% 10%;
+    --popover-foreground: 210 20% 92%;
 
-    --primary: 160 84% 39%;
-    --primary-foreground: 0 0% 100%;
+    --primary: 142 71% 45%;
+    --primary-foreground: 0 0% 2%;
 
-    --secondary: 220 14% 96%;
-    --secondary-foreground: 220 13% 18%;
+    --secondary: 220 15% 15%;
+    --secondary-foreground: 210 20% 85%;
 
-    --muted: 220 14% 96%;
-    --muted-foreground: 220 9% 46%;
-
-    --accent: 38 92% 50%;
-    --accent-foreground: 0 0% 100%;
-
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 0 0% 100%;
-
-    --border: 220 13% 91%;
-    --input: 220 13% 91%;
-    --ring: 160 84% 39%;
-
-    --radius: 0.5rem;
-    
-    /* Custom tokens for financial data */
-    --positive: 160 84% 39%;
-    --negative: 0 84% 60%;
-    --gold: 38 92% 50%;
-    --silver: 220 9% 46%;
-    --ticker-bg: 220 13% 18%;
-    --ticker-foreground: 0 0% 100%;
-
-    --sidebar-background: 0 0% 98%;
-    --sidebar-foreground: 240 5.3% 26.1%;
-    --sidebar-primary: 240 5.9% 10%;
-    --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 240 4.8% 95.9%;
-    --sidebar-accent-foreground: 240 5.9% 10%;
-    --sidebar-border: 220 13% 91%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
-  }
-
-  .dark {
-    --background: 220 13% 10%;
-    --foreground: 0 0% 98%;
-
-    --card: 220 13% 14%;
-    --card-foreground: 0 0% 98%;
-
-    --popover: 220 13% 14%;
-    --popover-foreground: 0 0% 98%;
-
-    --primary: 160 84% 45%;
-    --primary-foreground: 0 0% 100%;
-
-    --secondary: 220 13% 20%;
-    --secondary-foreground: 0 0% 98%;
-
-    --muted: 220 13% 20%;
-    --muted-foreground: 220 9% 65%;
+    --muted: 220 15% 14%;
+    --muted-foreground: 215 12% 50%;
 
     --accent: 38 92% 50%;
-    --accent-foreground: 0 0% 100%;
+    --accent-foreground: 0 0% 2%;
 
-    --destructive: 0 62% 30%;
+    --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 98%;
 
-    --border: 220 13% 20%;
-    --input: 220 13% 20%;
-    --ring: 160 84% 45%;
-    
-    --positive: 160 84% 45%;
-    --negative: 0 84% 60%;
-    --gold: 38 92% 55%;
-    --silver: 220 9% 65%;
-    --ticker-bg: 220 13% 8%;
-    --ticker-foreground: 0 0% 100%;
-    
-    --sidebar-background: 220 13% 10%;
-    --sidebar-foreground: 0 0% 95%;
-    --sidebar-primary: 160 84% 45%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 220 13% 18%;
-    --sidebar-accent-foreground: 0 0% 95%;
-    --sidebar-border: 220 13% 18%;
-    --sidebar-ring: 160 84% 45%;
+    --border: 220 15% 16%;
+    --input: 220 15% 16%;
+    --ring: 142 71% 45%;
+
+    --radius: 0.75rem;
+
+    --positive: 142 71% 45%;
+    --negative: 0 72% 51%;
+    --gold: 43 96% 56%;
+    --silver: 210 11% 71%;
+    --ticker-bg: 220 15% 5%;
+    --ticker-foreground: 210 20% 78%;
+
+    --chart-surface: 220 15% 12%;
+    --flash-positive: 142 71% 45%;
+    --flash-negative: 0 72% 51%;
+
+    --sidebar-background: 220 15% 8%;
+    --sidebar-foreground: 210 20% 85%;
+    --sidebar-primary: 142 71% 45%;
+    --sidebar-primary-foreground: 0 0% 2%;
+    --sidebar-accent: 220 15% 14%;
+    --sidebar-accent-foreground: 210 20% 92%;
+    --sidebar-border: 220 15% 14%;
+    --sidebar-ring: 142 71% 45%;
   }
 }
 
@@ -109,60 +64,116 @@ All colors MUST be HSL.
   }
 
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
   }
 }
 
 @layer utilities {
+  .font-mono {
+    font-family: 'JetBrains Mono', monospace;
+  }
+
   .text-positive {
     color: hsl(var(--positive));
   }
-  
+
   .text-negative {
     color: hsl(var(--negative));
   }
-  
+
   .bg-ticker {
     background-color: hsl(var(--ticker-bg));
   }
-  
+
   .text-ticker {
     color: hsl(var(--ticker-foreground));
   }
-  
+
   .text-gold {
     color: hsl(var(--gold));
   }
-  
+
   .text-silver {
     color: hsl(var(--silver));
   }
-  
+
   .bg-gold {
     background-color: hsl(var(--gold));
   }
-  
-  /* Smooth ticker animation */
+
+  .bg-chart-surface {
+    background-color: hsl(var(--chart-surface));
+  }
+
   @keyframes ticker-scroll {
-    0% {
-      transform: translateX(0);
-    }
-    100% {
-      transform: translateX(-50%);
-    }
+    0% { transform: translateX(0); }
+    100% { transform: translateX(-50%); }
   }
-  
+
   .animate-ticker {
-    animation: ticker-scroll 30s linear infinite;
+    animation: ticker-scroll 40s linear infinite;
   }
-  
-  /* Price card hover effect */
+
+  .animate-ticker:hover {
+    animation-play-state: paused;
+  }
+
+  @keyframes flash-green {
+    0%, 100% { background-color: transparent; }
+    50% { background-color: hsl(var(--flash-positive) / 0.15); }
+  }
+
+  @keyframes flash-red {
+    0%, 100% { background-color: transparent; }
+    50% { background-color: hsl(var(--flash-negative) / 0.15); }
+  }
+
+  .flash-positive {
+    animation: flash-green 0.6s ease-out;
+  }
+
+  .flash-negative {
+    animation: flash-red 0.6s ease-out;
+  }
+
   .price-card {
     @apply transition-all duration-300 ease-out;
   }
-  
+
   .price-card:hover {
     @apply shadow-lg -translate-y-1;
+    box-shadow: 0 8px 32px -8px hsl(var(--primary) / 0.15);
+  }
+
+  /* Custom scrollbar for dark theme */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: hsl(var(--background));
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: hsl(var(--border));
+    border-radius: 3px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--muted-foreground));
+  }
+
+  /* Glass morphism card */
+  .glass-card {
+    background: hsl(var(--card) / 0.7);
+    backdrop-filter: blur(12px);
+    border: 1px solid hsl(var(--border) / 0.5);
+  }
+
+  /* Bottom nav safe area */
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 16px);
   }
 }
