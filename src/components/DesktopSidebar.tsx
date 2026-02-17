@@ -1,19 +1,23 @@
-import { BarChart3, Gem, Fuel, LayoutGrid, Activity, Settings, Bell } from "lucide-react";
+import { BarChart3, Gem, Fuel, LayoutGrid, Activity, Settings, Bell, Star, Globe, DollarSign } from "lucide-react";
 import { AssetCategory } from "@/hooks/useMarketData";
 
 interface DesktopSidebarProps {
   activeTab: AssetCategory;
   onTabChange: (tab: AssetCategory) => void;
+  onWatchlistClick?: () => void;
+  showWatchlist?: boolean;
 }
 
 const navItems = [
   { id: "all" as const, label: "Dashboard", icon: LayoutGrid },
   { id: "commodities" as const, label: "Commodities", icon: Gem },
-  { id: "indices" as const, label: "Indices", icon: BarChart3 },
+  { id: "indices" as const, label: "Indian Indices", icon: BarChart3 },
+  { id: "global-indices" as const, label: "Global Indices", icon: Globe },
+  { id: "currencies" as const, label: "Currencies", icon: DollarSign },
   { id: "fuel" as const, label: "Fuel", icon: Fuel },
 ];
 
-export const DesktopSidebar = ({ activeTab, onTabChange }: DesktopSidebarProps) => {
+export const DesktopSidebar = ({ activeTab, onTabChange, onWatchlistClick, showWatchlist }: DesktopSidebarProps) => {
   return (
     <aside className="hidden md:flex flex-col w-56 lg:w-60 border-r border-border bg-sidebar h-screen sticky top-0">
       {/* Logo */}
@@ -28,9 +32,9 @@ export const DesktopSidebar = ({ activeTab, onTabChange }: DesktopSidebarProps) 
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 p-3 space-y-1">
+      <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
         {navItems.map((item) => {
-          const isActive = activeTab === item.id;
+          const isActive = activeTab === item.id && !showWatchlist;
           return (
             <button
               key={item.id}
@@ -46,14 +50,24 @@ export const DesktopSidebar = ({ activeTab, onTabChange }: DesktopSidebarProps) 
             </button>
           );
         })}
+
+        <div className="h-px bg-border my-2" />
+
+        <button
+          onClick={onWatchlistClick}
+          className={`flex items-center gap-3 w-full px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${
+            showWatchlist
+              ? "bg-accent/10 text-accent"
+              : "text-muted-foreground hover:bg-muted hover:text-foreground"
+          }`}
+        >
+          <Star className="h-4 w-4" />
+          Watchlist & Alerts
+        </button>
       </nav>
 
       {/* Bottom */}
       <div className="p-3 border-t border-border space-y-1">
-        <button className="flex items-center gap-3 w-full px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-all">
-          <Bell className="h-4 w-4" />
-          Alerts
-        </button>
         <button className="flex items-center gap-3 w-full px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-all">
           <Settings className="h-4 w-4" />
           Settings
