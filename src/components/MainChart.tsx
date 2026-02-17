@@ -10,52 +10,66 @@ interface MainChartProps {
   asset: Asset;
 }
 
-const timeRanges = ["1D", "1W", "1M", "3M", "1Y"] as const;
+const timeRanges = ["1D", "1W", "1M", "3M", "1Y", "5Y"] as const;
 
 export const MainChart = ({ asset }: MainChartProps) => {
   const [range, setRange] = useState<typeof timeRanges[number]>("1D");
 
   const data = useMemo(() => {
-    const points = range === "1D" ? 24 : range === "1W" ? 7 * 24 : range === "1M" ? 30 : range === "3M" ? 90 : 365;
+    const pointsMap = { "1D": 24, "1W": 168, "1M": 30, "3M": 90, "1Y": 365, "5Y": 1825 };
+    const totalPoints = pointsMap[range];
+    const displayPoints = Math.min(totalPoints, 120);
     const result = [];
-    let price = asset.price * 0.97;
-    for (let i = 0; i < Math.min(points, 100); i++) {
-      price += price * (Math.random() - 0.48) * 0.008;
+    let price = asset.price * (range === "5Y" ? 0.55 : range === "1Y" ? 0.85 : 0.97);
+
+    for (let i = 0; i < displayPoints; i++) {
+      const volatility = range === "5Y" ? 0.015 : range === "1Y" ? 0.01 : 0.008;
+      price += price * (Math.random() - 0.47) * volatility;
       const date = new Date();
-      if (range === "1D") date.setHours(date.getHours() - (points - i));
-      else date.setDate(date.getDate() - (points - i));
+      if (range === "1D") date.setHours(date.getHours() - (displayPoints - i));
+      else date.setDate(date.getDate() - Math.round((totalPoints / displayPoints) * (displayPoints - i)));
 
       result.push({
         time: range === "1D"
           ? date.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })
+          : range === "5Y" || range === "1Y"
+          ? date.toLocaleDateString("en-IN", { month: "short", year: "2-digit" })
           : date.toLocaleDateString("en-IN", { month: "short", day: "numeric" }),
         price: parseFloat(price.toFixed(2)),
       });
     }
-    // Add current price as last point
-    result.push({
-      time: "Now",
-      price: asset.price,
-    });
+    result.push({ time: "Now", price: asset.price });
     return result;
   }, [asset.id, range, asset.price]);
 
   const isPositive = asset.changePercent >= 0;
   const color = isPositive ? "hsl(142, 71%, 45%)" : "hsl(0, 72%, 51%)";
 
+  // All-time-high from data
+  const allTimeHigh = Math.max(...data.map((d) => d.price));
+
   return (
     <Card className="p-4 md:p-6 bg-card border-border">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
         <div>
-          <h3 className="text-lg font-bold text-foreground">{asset.name}</h3>
+          <div className="flex items-center gap-2">
+            {asset.flag && <span className="text-xl">{asset.flag}</span>}
+            <h3 className="text-lg font-bold text-foreground">{asset.name}</h3>
+          </div>
           <p className="text-2xl font-bold font-mono text-foreground">
             {asset.price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+            <span className="text-xs text-muted-foreground ml-1">{asset.unit}</span>
             <span className={`ml-2 text-sm font-semibold ${isPositive ? "text-positive" : "text-negative"}`}>
               {isPositive ? "+" : ""}{asset.changePercent.toFixed(2)}%
             </span>
           </p>
+          {(range === "5Y" || range === "1Y") && (
+            <p className="text-xs text-muted-foreground mt-1 font-mono">
+              All-time High ({range}): <span className="text-accent font-semibold">{allTimeHigh.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</span>
+            </p>
+          )}
         </div>
-        <div className="flex gap-1">
+        <div className="flex gap-1 flex-wrap">
           {timeRanges.map((r) => (
             <Button
               key={r}
@@ -74,7 +88,7 @@ export const MainChart = ({ asset }: MainChartProps) => {
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
             <defs>
-              <linearGradient id="chart-gradient" x1="0" y1="0" x2="0" y2="1">
+              <linearGradient id={`chart-gradient-${asset.id}`} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor={color} stopOpacity={0.25} />
                 <stop offset="95%" stopColor={color} stopOpacity={0} />
               </linearGradient>
@@ -113,7 +127,7 @@ export const MainChart = ({ asset }: MainChartProps) => {
               dataKey="price"
               stroke={color}
               strokeWidth={2}
-              fill="url(#chart-gradient)"
+              fill={`url(#chart-gradient-${asset.id})`}
             />
           </AreaChart>
         </ResponsiveContainer>

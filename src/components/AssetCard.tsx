@@ -1,4 +1,4 @@
-import { TrendingUp, TrendingDown } from "lucide-react";
+import { TrendingUp, TrendingDown, Star } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Sparkline } from "@/components/Sparkline";
 import { Asset } from "@/hooks/useMarketData";
@@ -6,9 +6,11 @@ import { Asset } from "@/hooks/useMarketData";
 interface AssetCardProps {
   asset: Asset;
   onClick?: () => void;
+  isStarred?: boolean;
+  onToggleStar?: () => void;
 }
 
-export const AssetCard = ({ asset, onClick }: AssetCardProps) => {
+export const AssetCard = ({ asset, onClick, isStarred, onToggleStar }: AssetCardProps) => {
   const isPositive = asset.changePercent >= 0;
   const highLowPercent = asset.high24h !== asset.low24h
     ? ((asset.price - asset.low24h) / (asset.high24h - asset.low24h)) * 100
@@ -21,10 +23,23 @@ export const AssetCard = ({ asset, onClick }: AssetCardProps) => {
         asset.flashDirection === "up" ? "flash-positive" : asset.flashDirection === "down" ? "flash-negative" : ""
       }`}
     >
-      <div className="flex items-start justify-between mb-3">
-        <div>
-          <p className="text-xs text-muted-foreground font-medium tracking-wider uppercase">{asset.symbol}</p>
-          <h3 className="text-sm font-semibold text-foreground mt-0.5">{asset.name}</h3>
+      {/* Star button */}
+      {onToggleStar && (
+        <button
+          onClick={(e) => { e.stopPropagation(); onToggleStar(); }}
+          className="absolute top-2 right-2 p-1 z-10"
+        >
+          <Star className={`h-4 w-4 transition-colors ${isStarred ? "text-accent fill-accent" : "text-muted-foreground hover:text-accent"}`} />
+        </button>
+      )}
+
+      <div className="flex items-start justify-between mb-3 pr-6">
+        <div className="flex items-center gap-2">
+          {asset.flag && <span className="text-lg">{asset.flag}</span>}
+          <div>
+            <p className="text-xs text-muted-foreground font-medium tracking-wider uppercase">{asset.symbol}</p>
+            <h3 className="text-sm font-semibold text-foreground mt-0.5">{asset.name}</h3>
+          </div>
         </div>
         <Sparkline data={asset.sparkline} positive={isPositive} width={64} height={28} />
       </div>
