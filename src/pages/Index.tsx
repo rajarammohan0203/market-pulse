@@ -13,9 +13,10 @@ import { CurrenciesTab } from "@/components/CurrenciesTab";
 import { WatchlistPanel } from "@/components/WatchlistPanel";
 import { Activity, LayoutGrid, List } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Header } from "@/components/Header";
 
 const Index = () => {
-  const assets = useMarketData();
+  const { assets, refresh, isLoading, lastUpdated } = useMarketData();
   const { watchlist, toggleWatchlist, isInWatchlist, alerts, addAlert, removeAlert } = useWatchlist();
   const [activeCategory, setActiveCategory] = useState<AssetCategory>("all");
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
@@ -60,6 +61,11 @@ const Index = () => {
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
+      <Header 
+        onRefresh={refresh} 
+        isLoading={isLoading} 
+        lastUpdated={lastUpdated} 
+      />
       <MarketTicker assets={assets} />
 
       <div className="flex flex-1">
@@ -72,11 +78,13 @@ const Index = () => {
 
         <main className="flex-1 min-w-0 pb-20 md:pb-0">
           {/* Mobile Header */}
-          <div className="md:hidden flex items-center gap-2 p-4 border-b border-border">
-            <Activity className="h-5 w-5 text-primary" />
-            <span className="text-lg font-bold text-foreground tracking-tight">
-              Market<span className="text-primary">Pulse</span>
-            </span>
+          <div className="md:hidden flex items-center justify-between p-4 border-b border-border">
+            <div className="flex items-center gap-2">
+              <Activity className="h-5 w-5 text-primary" />
+              <span className="text-lg font-bold text-foreground tracking-tight">
+                Market<span className="text-primary">Pulse</span>
+              </span>
+            </div>
           </div>
 
           <div className="p-4 md:p-6 space-y-5">

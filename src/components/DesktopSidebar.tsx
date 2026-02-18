@@ -71,6 +71,7 @@ export const DesktopSidebar = ({ activeTab, onTabChange, onWatchlistClick, showW
         <button className="flex items-center gap-3 w-full px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-all">
           <Settings className="h-4 w-4" />
           Settings
+          <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded bg-primary/15 text-primary font-mono">V1.0</span>
         </button>
       </div>
     </aside>

@@ -16,6 +16,12 @@ export const AssetCard = ({ asset, onClick, isStarred, onToggleStar }: AssetCard
     ? ((asset.price - asset.low24h) / (asset.high24h - asset.low24h)) * 100
     : 50;
 
+  // 52-week position
+  const has52Week = asset.week52High !== null && asset.week52Low !== null && asset.week52High !== asset.week52Low;
+  const week52Percent = has52Week
+    ? ((asset.price - asset.week52Low!) / (asset.week52High! - asset.week52Low!)) * 100
+    : null;
+
   return (
     <Card
       onClick={onClick}
@@ -66,10 +72,11 @@ export const AssetCard = ({ asset, onClick, isStarred, onToggleStar }: AssetCard
         </div>
       </div>
 
-      {/* High/Low bar */}
-      <div className="mt-3 space-y-1">
+      {/* Day High/Low bar */}
+      <div className="mt-3 space-y-0.5">
         <div className="flex justify-between text-[10px] text-muted-foreground font-mono">
           <span>L: {asset.low24h.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</span>
+          <span className="text-[9px] opacity-60">Day</span>
           <span>H: {asset.high24h.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</span>
         </div>
         <div className="h-1 bg-muted rounded-full overflow-hidden">
@@ -79,6 +86,23 @@ export const AssetCard = ({ asset, onClick, isStarred, onToggleStar }: AssetCard
           />
         </div>
       </div>
+
+      {/* 52-Week High/Low bar */}
+      {has52Week && (
+        <div className="mt-1.5 space-y-0.5">
+          <div className="flex justify-between text-[10px] text-muted-foreground font-mono">
+            <span>L: {asset.week52Low!.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</span>
+            <span className="text-[9px] opacity-60">52W</span>
+            <span>H: {asset.week52High!.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</span>
+          </div>
+          <div className="h-1 bg-muted rounded-full overflow-hidden">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-orange-600 via-yellow-500 to-emerald-500 transition-all duration-500"
+              style={{ width: `${Math.max(2, Math.min(98, week52Percent!))}%` }}
+            />
+          </div>
+        </div>
+      )}
     </Card>
   );
 };
