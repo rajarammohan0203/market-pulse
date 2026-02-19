@@ -32,7 +32,7 @@ export const MainChart = ({ asset }: MainChartProps) => {
       setChartError(null);
 
       try {
-        const res = await fetch(`http://localhost:3001/api/chart-data/${asset.id}?range=${range}`);
+        const res = await fetch(`/api/chart-data/${asset.id}?range=${range}`);
         if (!res.ok) {
           const errData = await res.json().catch(() => ({}));
           throw new Error(errData.error || `HTTP ${res.status}`);

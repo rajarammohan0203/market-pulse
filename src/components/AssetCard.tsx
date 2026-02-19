@@ -17,7 +17,7 @@ export const AssetCard = ({ asset, onClick, isStarred, onToggleStar }: AssetCard
     : 50;
 
   // 52-week position
-  const has52Week = asset.week52High !== null && asset.week52Low !== null && asset.week52High !== asset.week52Low;
+  const has52Week = asset.week52High !== null && asset.week52Low !== null;
   const week52Percent = has52Week
     ? ((asset.price - asset.week52Low!) / (asset.week52High! - asset.week52Low!)) * 100
     : null;

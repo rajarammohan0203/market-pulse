@@ -202,6 +202,88 @@ docker inspect --format='{{.State.Health.Status}}' marketpulse
 
 ---
 
+## ✅ Verification & Testing
+
+To verify the deployment health, API integrity, and chart data, run the included verification script:
+
+```bash
+node scripts/verify-deployment.js
+```
+
+**Checks Performed:**
+
+- **Health Check:** Verifies Root URL serving HTML
+- **Real-Time Data:** Checks 40+ assets for valid prices and 52-week high/low data
+- **Charts:** Verifies 5-Year historical data fetching for key assets (Gold, Nifty 50, USD/INR, Petrol)
+
+**Expected Output:**
+
+```text
+✅ Root URL (Dashboard) is reachable and serving HTML
+✅ Market Data API is reachable (40 assets found)
+✅ All assets have valid real-time price data
+✅ Gold (24K) 5Y Chart: 53 points fetched in 2ms
+✅ Nifty 50 5Y Chart: 61 points fetched in 416ms
+✅ USD/INR 5Y Chart: 61 points fetched in 169ms
+✅ Petrol (Chennai) 5Y Chart: 61 points fetched in 2ms
+✅ 🎉 Verification SUCCESSFUL! All systems GO.
+```
+
+---
+
+## 🛑 Stopping & Troubleshooting
+
+### How to Stop the Application
+
+**Docker:**
+
+```bash
+# Stop and remove the container
+docker stop marketpulse && docker rm marketpulse
+```
+
+**Local Setup:**
+
+- Press `Ctrl + C` in the terminal window(s) running the server/client.
+
+### Checking Logs
+
+**Docker:**
+
+```bash
+# View real-time logs
+docker logs -f marketpulse
+
+# View last 100 lines
+docker logs --tail 100 marketpulse
+```
+
+**Local Setup:**
+
+- Check the terminal output where you started `npm run dev:full`.
+
+### Docker Troubleshooting
+
+If the container is behaving unexpectedly:
+
+1.  **Access the container shell:**
+
+    ```bash
+    docker exec -it marketpulse sh
+    # Now you are inside the container. You can run:
+    # wget -qO- http://localhost:3001/api/market-data  (Test API)
+    # ls -la /app/dist                                  (Check frontend files)
+    # exit                                              (Exit container)
+    ```
+
+2.  **Clean up Docker resources:**
+    ```bash
+    # Remove unused containers, networks, and images (dangling)
+    docker system prune
+    ```
+
+---
+
 ## 📁 Project Structure
 
 ```

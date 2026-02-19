@@ -101,8 +101,8 @@ export function useMarketData() {
     setIsLoading(true);
     try {
       const endpoint = forceRefresh
-        ? 'http://localhost:3001/api/market-data/refresh'
-        : 'http://localhost:3001/api/market-data';
+        ? '/api/market-data/refresh'
+        : '/api/market-data';
       const response = await fetch(endpoint);
       if (!response.ok) throw new Error('Failed to fetch');
       const data = await response.json();
