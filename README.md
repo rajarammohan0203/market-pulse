@@ -1,6 +1,6 @@
 # MarketPulse 📈
 
-**A real-time financial market dashboard** that tracks **40+ assets** — commodities, Indian & global indices, currencies, and fuel prices — all in a premium dark-themed UI with interactive charts.
+**A real-time financial market dashboard** that tracks **41+ assets** — commodities, Indian & global indices, currencies, and fuel prices — all in a premium dark-themed UI with interactive charts.
 
 ![React](https://img.shields.io/badge/React-18-61DAFB?logo=react)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript)
@@ -13,7 +13,7 @@
 
 ## ✨ Features
 
-- **40+ Live Assets** — Gold (22K/24K), Silver, Platinum, Palladium, Crude Oil, Diamond, Petrol, Diesel, Nifty 50, Sensex, S&P 500, NASDAQ, 12 currency pairs, and more
+- **41+ Live Assets** — Gold (22K/24K), Silver, Platinum, Palladium, Crude Oil, Coal, Copper, Steel, Diamond, Petrol, Diesel, Nifty 50, Sensex, S&P 500, NASDAQ, 12 currency pairs, and more
 - **Interactive Charts** — 8 timeframes (1D, 1W, 1M, 3M, 1Y, 2Y, 3Y, 5Y) powered by Recharts
 - **Real-Time Price Flashing** — Green/red flash animations on price changes
 - **52-Week Range Bars** — Visual high/low indicators for every asset
@@ -61,15 +61,15 @@
 │                                                                  │
 │  ┌──────────────┐  ┌────────────┐  ┌───────────────────────┐    │
 │  │  BankBazaar   │  │  ParkPlus   │  │  Yahoo Finance (API)  │    │
-│  │  Gold/Silver  │  │  Fuel+Hist  │  │  32 symbols, batched  │    │
+│  │  Gold/Silver  │  │  Fuel+Hist  │  │  Indices, Currencies  │    │
 │  │  (Cheerio)    │  │  (JSON/RE)  │  │  (yahoo-finance2 npm) │    │
 │  └──────────────┘  └────────────┘  └───────────────────────┘    │
 │                                                                  │
-│  ┌────────────────┐  ┌──────────────┐                            │
-│  │  MyPetrolPrice  │  │  KeralaGold   │                            │
-│  │  Fuel 52W H/L   │  │  Diamond ₹/ct │                            │
-│  │  (Cheerio)      │  │  (Cheerio)    │                            │
-│  └────────────────┘  └──────────────┘                            │
+│  ┌────────────────┐  ┌──────────────┐  ┌─────────────────────┐  │
+│  │  MyPetrolPrice  │  │  KeralaGold   │  │ TradingEconomics    │  │
+│  │  Fuel 52W H/L   │  │  Diamond ₹/ct │  │ Coal,Oil,Cu,Steel   │  │
+│  │  (Cheerio)      │  │  (Cheerio)    │  │ Pt,Pd (https+cheer) │  │
+│  └────────────────┘  └──────────────┘  └─────────────────────┘  │
 └──────────────────────────────────────────────────────────────────┘
 ```
 
@@ -77,15 +77,16 @@
 
 ## 📡 Data Sources
 
-| Source                | Assets                                        | Method                                               | Fetch Frequency     |
-| --------------------- | --------------------------------------------- | ---------------------------------------------------- | ------------------- |
-| **BankBazaar.com**    | Gold 22K/24K, Silver (Tamil Nadu ₹/g)         | HTTP + Cheerio HTML scraping                         | Every 5 min (cache) |
-| **ParkPlus.io**       | Petrol, Diesel (Chennai ₹/L) + 10-day history | HTTP + JSON extraction from `__NEXT_DATA__`          | Every 5 min         |
-| **MyPetrolPrice.com** | Fuel 52-week high/low                         | HTTP + Cheerio scraping (sequential)                 | Every 5 min         |
-| **KeralaGold.com**    | Diamond per carat (₹/ct)                      | HTTP + Cheerio scraping                              | Every 5 min         |
-| **Yahoo Finance**     | 32 symbols: indices, currencies, commodities  | `yahoo-finance2` npm API (batched 8/req, 3-5s delay) | Every 5 min         |
+| Source                   | Assets                                              | Method                                               | Fetch Frequency     |
+| ------------------------ | --------------------------------------------------- | ---------------------------------------------------- | ------------------- |
+| **BankBazaar.com**       | Gold 22K/24K, Silver (Tamil Nadu ₹/g)               | HTTP + Cheerio HTML scraping                         | Every 5 min (cache) |
+| **ParkPlus.io**          | Petrol, Diesel (Chennai ₹/L) + 10-day history       | HTTP + JSON extraction from `__NEXT_DATA__`          | Every 5 min         |
+| **MyPetrolPrice.com**    | Fuel 52-week high/low                               | HTTP + Cheerio scraping (sequential)                 | Every 5 min         |
+| **KeralaGold.com**       | Diamond per carat (₹/ct)                            | HTTP + Cheerio scraping                              | Every 5 min         |
+| **TradingEconomics.com** | Coal, Crude Oil, Copper, Steel, Platinum, Palladium | Native `https` + Cheerio HTML scraping               | Every 5 min         |
+| **Yahoo Finance**        | Indices, currencies, Gold/Silver 52W                | `yahoo-finance2` npm API (batched 8/req, 3-5s delay) | Every 5 min         |
 
-> **Note:** Platinum & Palladium are fetched in USD/oz from Yahoo and converted to ₹/g using the live USD/INR rate. Russian Ruble (RUB/INR) is computed from RUB/USD since RUBINR=X doesn't exist on Yahoo.
+> **Note:** Platinum & Palladium are displayed in native **USD/oz** from TradingEconomics. Steel is displayed in **CNY/T**. Russian Ruble (RUB/INR) is computed from RUB/USD since RUBINR=X doesn't exist on Yahoo.
 
 ---
 
@@ -213,19 +214,19 @@ node scripts/verify-deployment.js
 **Checks Performed:**
 
 - **Health Check:** Verifies Root URL serving HTML
-- **Real-Time Data:** Checks 40+ assets for valid prices and 52-week high/low data
+- **Real-Time Data:** Checks 41+ assets for valid prices and 52-week high/low data
 - **Charts:** Verifies 5-Year historical data fetching for key assets (Gold, Nifty 50, USD/INR, Petrol)
 
 **Expected Output:**
 
 ```text
 ✅ Root URL (Dashboard) is reachable and serving HTML
-✅ Market Data API is reachable (40 assets found)
+✅ Market Data API is reachable (41 assets found)
 ✅ All assets have valid real-time price data
-✅ Gold (24K) 5Y Chart: 53 points fetched in 2ms
-✅ Nifty 50 5Y Chart: 61 points fetched in 416ms
-✅ USD/INR 5Y Chart: 61 points fetched in 169ms
-✅ Petrol (Chennai) 5Y Chart: 61 points fetched in 2ms
+✅ Gold (24K) 5Y Chart: 52 points fetched in 134ms
+✅ Nifty 50 5Y Chart: 60 points fetched in 66ms
+✅ USD/INR 5Y Chart: 60 points fetched in 71ms
+✅ Petrol (Chennai) 5Y Chart: 61 points fetched in 1ms
 ✅ 🎉 Verification SUCCESSFUL! All systems GO.
 ```
 
@@ -329,6 +330,22 @@ For comprehensive technical documentation including:
 - Frontend component breakdown
 
 See **[docs/README.md](docs/README.md)**
+
+---
+
+## 📸 Application Screenshots
+
+### Dashboard — Commodities Overview
+
+![Dashboard showing all commodities with real-time prices from TradingEconomics](docs/images/dashboard-commodities.png)
+
+### Chart Detail — Gold 22K Weekly View
+
+![Gold 22K detailed chart with 1W timeframe, indices and fuel prices](docs/images/chart-detail.png)
+
+### Currencies — All 12 INR Pairs
+
+![Currencies tab showing 12 INR pairs with day and 52-week ranges](docs/images/currencies.png)
 
 ---
 

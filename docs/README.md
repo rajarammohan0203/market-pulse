@@ -1,6 +1,6 @@
 # MarketPulse — Real-Time Market Monitor
 
-> A comprehensive real-time financial dashboard that tracks **40+ assets** across commodities, Indian indices, global indices, currencies, and fuel prices — all in one premium dark-themed UI.
+> A comprehensive real-time financial dashboard that tracks **41+ assets** across commodities, Indian indices, global indices, currencies, and fuel prices — all in one premium dark-themed UI.
 
 ---
 
@@ -12,7 +12,7 @@
 - [Data Flow Diagram](#data-flow-diagram)
 - [Data Sources & Fetch Methods](#data-sources--fetch-methods)
 - [Asset Categories](#asset-categories)
-  - [Commodities (9 assets)](#1-commodities-9-assets)
+  - [Commodities (10 assets)](#1-commodities-10-assets)
   - [Indian Indices (8 assets)](#2-indian-indices-8-assets)
   - [Currencies (12 assets)](#3-currencies-12-assets)
   - [Global Indices (9 assets)](#4-global-indices-9-assets)
@@ -98,6 +98,7 @@ graph TB
         MPP["MyPetrolPrice.com"]
         KG["KeralaGold.com"]
         YF["Yahoo Finance API"]
+        TE["TradingEconomics.com"]
     end
 
     UI --> Hook
@@ -112,6 +113,7 @@ graph TB
     Fetch --> MPP
     Fetch --> KG
     Fetch --> YF
+    Fetch --> TE
 ```
 
 ---
@@ -143,6 +145,8 @@ sequenceDiagram
         PP-->>S: Petrol ₹/L, Diesel ₹/L + 10-day history
         S->>KG: GET keralagold.com/diamond-rate-india (Cheerio)
         KG-->>S: Diamond ₹/ct + variants range
+        S->>TE: GET tradingeconomics.com/commodity/{slug} (https+Cheerio)
+        TE-->>S: Coal $/ton, Crude Oil $/bbl, Copper $/lb, Steel CNY/T, Platinum $/oz, Palladium $/oz
     end
 
     S->>MPP: GET mypetrolprice.com (sequential)
@@ -158,7 +162,6 @@ sequenceDiagram
         S->>YF: quote() — Batch 5/5
     end
 
-    S->>S: Convert Platinum/Palladium USD→INR
     S->>S: Compute RUB/INR from RUB/USD
     S->>Cache: Store results (5-min TTL)
 
@@ -185,15 +188,16 @@ sequenceDiagram
 
 ### Source Details
 
-| Source            | URL                                                     | Method                                                | Data Extracted                                     | Assets                                       |
-| ----------------- | ------------------------------------------------------- | ----------------------------------------------------- | -------------------------------------------------- | -------------------------------------------- |
-| **BankBazaar**    | `bankbazaar.com/gold-rate-tamil-nadu`                   | HTTP GET + Cheerio HTML parsing                       | Gold 22K/24K per gram (₹), daily change            | Gold 24K, Gold 22K                           |
-| **BankBazaar**    | `bankbazaar.com/silver-rate-tamil-nadu`                 | HTTP GET + Cheerio HTML parsing                       | Silver per gram (₹), daily change                  | Silver                                       |
-| **ParkPlus.io**   | `parkplus.io/fuel-price/petrol-diesel-price-in-chennai` | HTTP GET + Regex JSON extraction from `__NEXT_DATA__` | Petrol/Diesel ₹/L, 10-day daily history with dates | Petrol, Diesel                               |
-| **MyPetrolPrice** | `mypetrolprice.com/2/Petrol-price-in-Chennai`           | HTTP GET + Cheerio HTML parsing                       | 52-week high/low for petrol & diesel               | Petrol 52W, Diesel 52W                       |
-| **KeralaGold**    | `keralagold.com/diamond-rate-india`                     | HTTP GET + Cheerio HTML parsing                       | Diamond per carat (₹), variant price range for 52W | Diamond                                      |
-| **Yahoo Finance** | `yahoo-finance2` npm library                            | `yahooFinance.quote(symbol)` API                      | Price, change, 24h high/low, 52W high/low          | 32 assets (indices, currencies, commodities) |
-| **Yahoo Finance** | `yahoo-finance2` npm library                            | `yahooFinance.chart(symbol, options)` API             | Historical OHLCV time series                       | Chart data for Yahoo-sourced assets          |
+| Source               | URL                                                     | Method                                                | Data Extracted                                     | Assets                                              |
+| -------------------- | ------------------------------------------------------- | ----------------------------------------------------- | -------------------------------------------------- | --------------------------------------------------- |
+| **BankBazaar**       | `bankbazaar.com/gold-rate-tamil-nadu`                   | HTTP GET + Cheerio HTML parsing                       | Gold 22K/24K per gram (₹), daily change            | Gold 24K, Gold 22K                                  |
+| **BankBazaar**       | `bankbazaar.com/silver-rate-tamil-nadu`                 | HTTP GET + Cheerio HTML parsing                       | Silver per gram (₹), daily change                  | Silver                                              |
+| **ParkPlus.io**      | `parkplus.io/fuel-price/petrol-diesel-price-in-chennai` | HTTP GET + Regex JSON extraction from `__NEXT_DATA__` | Petrol/Diesel ₹/L, 10-day daily history with dates | Petrol, Diesel                                      |
+| **MyPetrolPrice**    | `mypetrolprice.com/2/Petrol-price-in-Chennai`           | HTTP GET + Cheerio HTML parsing                       | 52-week high/low for petrol & diesel               | Petrol 52W, Diesel 52W                              |
+| **KeralaGold**       | `keralagold.com/diamond-rate-india`                     | HTTP GET + Cheerio HTML parsing                       | Diamond per carat (₹), variant price range for 52W | Diamond                                             |
+| **TradingEconomics** | `tradingeconomics.com/commodity/{slug}`                 | Native `https` GET + Cheerio HTML parsing             | Price, change, %change for 6 commodities           | Coal, Crude Oil, Copper, Steel, Platinum, Palladium |
+| **Yahoo Finance**    | `yahoo-finance2` npm library                            | `yahooFinance.quote(symbol)` API                      | Price, change, 24h high/low, 52W high/low          | Indices, currencies, Gold/Silver 52W                |
+| **Yahoo Finance**    | `yahoo-finance2` npm library                            | `yahooFinance.chart(symbol, options)` API             | Historical OHLCV time series                       | Chart data for Yahoo-sourced assets                 |
 
 ### Fetch Frequency
 
@@ -218,24 +222,26 @@ Yahoo Finance requests are **batched** to avoid rate limiting:
 
 ## Asset Categories
 
-### 1. Commodities (9 assets)
+### 1. Commodities (10 assets)
 
-| Asset         | ID          | Source          | Unit  | How Price is Obtained                                   |
-| ------------- | ----------- | --------------- | ----- | ------------------------------------------------------- |
-| Gold (24K)    | `xau`       | BankBazaar TN   | ₹/g   | Scraped from Tamil Nadu gold rate page                  |
-| Gold (22K)    | `xau22k`    | BankBazaar TN   | ₹/g   | Scraped alongside 24K, ratio ≈ 0.953                    |
-| Silver        | `xag`       | BankBazaar TN   | ₹/g   | Scraped from Tamil Nadu silver rate page                |
-| Platinum      | `platinum`  | Yahoo (`PL=F`)  | ₹/g   | USD/oz from Yahoo → converted to ₹/g using USD/INR rate |
-| Palladium     | `palladium` | Yahoo (`PA=F`)  | ₹/g   | USD/oz from Yahoo → converted to ₹/g using USD/INR rate |
-| Copper        | `copper`    | Yahoo (`HG=F`)  | $/lb  | Direct from Yahoo Finance futures                       |
-| Diamond (1ct) | `diamond`   | KeralaGold      | ₹/ct  | Scraped retail price per carat from KeralaGold.com      |
-| Coal          | `coal`      | Yahoo (`MTF=F`) | $/ton | Direct from Yahoo Finance futures                       |
-| Crude Oil     | `crude`     | Yahoo (`CL=F`)  | $/bbl | Direct from Yahoo Finance futures                       |
+| Asset         | ID          | Source           | Unit  | How Price is Obtained                              |
+| ------------- | ----------- | ---------------- | ----- | -------------------------------------------------- |
+| Gold (24K)    | `xau`       | BankBazaar TN    | ₹/g   | Scraped from Tamil Nadu gold rate page             |
+| Gold (22K)    | `xau22k`    | BankBazaar TN    | ₹/g   | Scraped alongside 24K, ratio ≈ 0.953               |
+| Silver        | `xag`       | BankBazaar TN    | ₹/g   | Scraped from Tamil Nadu silver rate page           |
+| Platinum      | `platinum`  | TradingEconomics | $/oz  | Direct from TradingEconomics commodity page        |
+| Palladium     | `palladium` | TradingEconomics | $/oz  | Direct from TradingEconomics commodity page        |
+| Copper        | `copper`    | TradingEconomics | $/lb  | Direct from TradingEconomics commodity page        |
+| Steel         | `steel`     | TradingEconomics | CNY/T | Direct from TradingEconomics commodity page        |
+| Diamond (1ct) | `diamond`   | KeralaGold       | ₹/ct  | Scraped retail price per carat from KeralaGold.com |
+| Coal          | `coal`      | TradingEconomics | $/ton | Direct from TradingEconomics commodity page        |
+| Crude Oil     | `crude`     | TradingEconomics | $/bbl | Direct from TradingEconomics commodity page        |
 
-**Unit Conversion for Precious Metals:**
+**Unit Notes:**
 
-- Platinum/Palladium: `price_inr_per_gram = (price_usd_per_oz / 31.1035) × usd_inr_rate`
-- Gold/Silver 52W: Fetched from Yahoo (`GC=F`, `SI=F`), converted using same formula
+- Platinum & Palladium: Displayed in native **USD/oz** from TradingEconomics (no INR conversion)
+- Steel: Displayed in **CNY/T** (Chinese Yuan per metric ton)
+- Gold/Silver 52W: Fetched from Yahoo (`GC=F`, `SI=F`), converted to ₹/g using live USD/INR rate
 
 ---
 
@@ -410,7 +416,7 @@ graph LR
 
 ## Chart System
 
-### Yahoo Finance Assets (32 assets)
+### Yahoo Finance Assets
 
 Chart data is fetched directly from Yahoo Finance using `yahooFinance.chart()`:
 
@@ -531,12 +537,13 @@ npx vite --port 8080
 ```
 gold-market-pulse/
 ├── server/
-│   └── index.js              # Express backend (924 lines)
+│   └── index.js              # Express backend (~1090 lines)
 │                              #   ├── Yahoo Finance integration
 │                              #   ├── BankBazaar scraper (Gold/Silver)
 │                              #   ├── ParkPlus scraper (Fuel)
 │                              #   ├── MyPetrolPrice scraper (52W)
 │                              #   ├── KeralaGold scraper (Diamond)
+│                              #   ├── TradingEconomics scraper (6 commodities)
 │                              #   ├── Chart data handlers
 │                              #   └── In-memory caching
 ├── src/
@@ -588,3 +595,20 @@ The system is designed for **reliability** with:
 - Rate-limited batching for Yahoo Finance
 - Sequential fetching for rate-sensitive scrapers
 - Synthetic chart data generation when historical data isn't available
+- Native `https` + Cheerio scraping for TradingEconomics commodities
+
+---
+
+## 📸 Application Screenshots
+
+### Dashboard — Commodities Overview
+
+![Dashboard showing all commodities with real-time prices from TradingEconomics](images/dashboard-commodities.png)
+
+### Chart Detail — Gold 22K Weekly View
+
+![Gold 22K detailed chart with 1W timeframe, indices and fuel prices](images/chart-detail.png)
+
+### Currencies — All 12 INR Pairs
+
+![Currencies tab showing 12 INR pairs with day and 52-week ranges](images/currencies.png)
