@@ -66,6 +66,14 @@ const Index = () => {
         isLoading={isLoading} 
         lastUpdated={lastUpdated} 
       />
+      
+      {/* Show subtle top loading bar if fetching data in background */}
+      {isLoading && (
+        <div className="h-0.5 w-full bg-muted absolute top-14 left-0 z-50 overflow-hidden">
+          <div className="h-full bg-primary/70 animate-[shimmer_1.5s_infinite] w-1/3 rounded-full" />
+        </div>
+      )}
+
       <MarketTicker assets={assets} />
 
       <div className="flex flex-1">

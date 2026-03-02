@@ -97,36 +97,76 @@ async function fetchBankBazaarGold() {
       headers: { 'User-Agent': getUA(), 'Accept': 'text/html', 'Accept-Language': 'en-US,en;q=0.9' },
       timeout: 10000,
     });
-    const html = data;
+    
+    // BankBazaar uses Remix; data is embedded in window.__remixContext JSON
+    const match = data.match(/window\.__remixContext\s*=\s*({.*?});<\/script>/);
+    let historicalPrices = null;
 
-    // BankBazaar: ₹ XX,XXX format (no decimals). Extract per-gram prices (5000-20000 range)
-    const priceMatches = html.match(/₹\s*([0-9,]+)/g) || [];
-    const prices = priceMatches.map(p => parseInt(p.replace(/₹\s*/, '').replace(/,/g, '')));
-    const perGramPrices = prices.filter(p => p > 5000 && p < 20000);
-
-    // BankBazaar order: 22K today, 22K today (repeat), 22K yesterday, ..., 24K today
-    // First per-gram = 22K/g, 24K is first price >3% above 22K (skip yesterday's 22K)
-    const gold22kPerGram = perGramPrices[0] || null;
-    // 24K is typically ~5% higher than 22K
-    const gold24kPerGram = perGramPrices.find(p => p > (gold22kPerGram || 0) * 1.03) || null;
-
-    // Change: Look for ₹ XX▼ or ₹ XX▲ pattern
-    let change22k = 0;
-    let changePct22k = 0;
-    const changeMatch = html.match(/₹\s*([0-9,]+)([▼▲↓↑])/u);
-    if (changeMatch) {
-      change22k = parseInt(changeMatch[1].replace(/,/g, ''));
-      if (changeMatch[2] === '▼' || changeMatch[2] === '↓') change22k = -change22k;
-      if (gold22kPerGram) changePct22k = (change22k / gold22kPerGram) * 100;
+    if (match) {
+      try {
+        const j = JSON.parse(match[1]);
+        
+        // Recursively find the array containing {"prices": {"22K_1G": ..., "24K_1G": ...}}
+        const findPrices = (obj) => {
+          if (typeof obj !== 'object' || obj === null) return;
+          if (Array.isArray(obj)) {
+            if (obj.length > 0 && obj[0].prices && obj[0].prices['22K_1G']) {
+              historicalPrices = obj;
+              return;
+            }
+          }
+          if (historicalPrices) return;
+          for (let k in obj) {
+            findPrices(obj[k]);
+          }
+        };
+        findPrices(j);
+      } catch (err) {
+        console.error('  ⚠️ JSON parse error for BankBazaar gold:', err.message);
+      }
     }
 
-    if (gold22kPerGram) console.log(`  ✅ Gold 22K (BankBazaar TN): ₹${gold22kPerGram}/g`);
-    if (gold24kPerGram) console.log(`  ✅ Gold 24K (BankBazaar TN): ₹${gold24kPerGram}/g`);
+    if (!historicalPrices || historicalPrices.length < 2) {
+      console.error('  ❌ BankBazaar gold: Could not find historicalPrices array');
+      return { gold24kPerGram: null, gold22kPerGram: null, change22k: 0, changePct22k: 0, history: [] };
+    }
 
-    return { gold24kPerGram, gold22kPerGram, change22k, changePct22k };
+    // Data consists of daily exact prices (0 = today, 1 = yesterday)
+    const today = historicalPrices[0].prices;
+    const yesterday = historicalPrices[1].prices;
+
+    const gold22kPerGram = today['22K_1G'];
+    const gold24kPerGram = today['24K_1G'];
+
+    const change22k = gold22kPerGram - yesterday['22K_1G'];
+    const changePct22k = (change22k / yesterday['22K_1G']) * 100;
+    
+    const change24k = gold24kPerGram - yesterday['24K_1G'];
+    const changePct24k = (change24k / yesterday['24K_1G']) * 100;
+
+    console.log(`  ✅ Gold 22K (BankBazaar TN JSON): ₹${gold22kPerGram}/g (Change: ${change22k}, ${changePct22k.toFixed(2)}%)`);
+    console.log(`  ✅ Gold 24K (BankBazaar TN JSON): ₹${gold24kPerGram}/g`);
+
+    // Format historical prices for the chart endpoint
+    const history22k = historicalPrices.map(entry => ({
+      date: entry.date,
+      price: entry.prices['22K_1G']
+    }));
+    
+    const history24k = historicalPrices.map(entry => ({
+      date: entry.date,
+      price: entry.prices['24K_1G']
+    }));
+
+    return { 
+      gold24kPerGram, gold22kPerGram, 
+      change22k, changePct22k,
+      change24k, changePct24k,
+      history22k, history24k
+    };
   } catch (e) {
     console.error('  ❌ BankBazaar gold fetch failed:', e.message);
-    return { gold24kPerGram: null, gold22kPerGram: null, change22k: 0, changePct22k: 0 };
+    return { gold24kPerGram: null, gold22kPerGram: null, change22k: 0, changePct22k: 0, history22k: [], history24k: [] };
   }
 }
 
@@ -379,18 +419,19 @@ async function fetchAllAssets() {
   if (goldData.gold24kPerGram) {
     results['xau'] = {
       price: goldData.gold24kPerGram,
-      change: goldData.change22k,
-      changePercent: goldData.changePct22k,
+      change: goldData.change24k,
+      changePercent: goldData.changePct24k,
       high24h: goldData.gold24kPerGram,
       low24h: goldData.gold24kPerGram,
       week52High: gold52W.high,
       week52Low: gold52W.low,
+      history: goldData.history24k,
+      sparkline: goldData.history24k.slice(0, 24).map(d => d.price).reverse(),
       success: true,
       source: 'bankbazaar-tamil-nadu',
     };
   }
 
-  // Gold 22K
   if (goldData.gold22kPerGram) {
     const ratio22k = goldData.gold24kPerGram ? goldData.gold22kPerGram / goldData.gold24kPerGram : 0.953;
     results['xau22k'] = {
@@ -401,6 +442,8 @@ async function fetchAllAssets() {
       low24h: goldData.gold22kPerGram,
       week52High: gold52W.high ? Math.round(gold52W.high * ratio22k) : null,
       week52Low: gold52W.low ? Math.round(gold52W.low * ratio22k) : null,
+      history: goldData.history22k,
+      sparkline: goldData.history22k.slice(0, 24).map(d => d.price).reverse(),
       success: true,
       source: 'bankbazaar-tamil-nadu',
     };
@@ -703,8 +746,28 @@ function getDiamondChartData() {
   return points;
 }
 
+// Gold chart — use exact BankBazaar history for up to 6 months
+function getBankBazaarGoldChartData(assetId) {
+  const cached = getCachedData();
+  const asset = cached?.[assetId];
+  if (!asset || !asset.history || asset.history.length === 0) return null;
+
+  // History is date descending [{date: '2026-03-01', price: 15550}, ...]
+  // We need to return chronological [{time: 16..., price: 15550}]
+  const points = asset.history.map(entry => {
+    return {
+      time: new Date(entry.date).getTime(),
+      price: entry.price
+    };
+  });
+  
+  // Sort oldest to newest
+  points.sort((a, b) => a.time - b.time);
+  return points;
+}
+
 // Assets with scraped chart data (not from Yahoo Finance)
-const SCRAPED_CHART_ASSETS = ['petrol', 'diesel', 'diamond'];
+const SCRAPED_CHART_ASSETS = ['petrol', 'diesel', 'diamond', 'xau', 'xau22k'];
 
 // ────────────────────────────────────────
 // HISTORICAL CHART DATA
@@ -798,42 +861,58 @@ app.get('/api/chart-data/:assetId', async (req, res) => {
     return res.json(cached.data);
   }
 
-  // ── Handle scraped chart assets (fuel & diamond) ──
+  // ── Handle scraped chart assets (fuel, diamond, gold) ──
   if (SCRAPED_CHART_ASSETS.includes(assetId)) {
     try {
       let allPoints = [];
 
       if (assetId === 'petrol' || assetId === 'diesel') {
-        console.log(`📈 Building ${assetId} chart from cached data...`);
-        allPoints = getFuelChartData(assetId);
+         console.log(`📈 Building ${assetId} chart from cached data...`);
+         allPoints = getFuelChartData(assetId);
       } else if (assetId === 'diamond') {
-        console.log(`📈 Generating diamond chart from cached data...`);
-        allPoints = getDiamondChartData();
+         console.log(`📈 Generating diamond chart from cached data...`);
+         allPoints = getDiamondChartData();
+      } else if (assetId === 'xau' || assetId === 'xau22k') {
+         console.log(`📈 Extracting exact historical BankBazaar prices for ${assetId}...`);
+         allPoints = getBankBazaarGoldChartData(assetId) || [];
       }
 
-      if (allPoints.length === 0) {
+      // For Gold: Requesting a range like 1Y/5Y goes beyond BankBazaar's 6M max history.
+      // In those cases, if BankBazaar doesn't have enough data to cover the cutoff, we fallback to Yahoo.
+      const cutoff = rangeConfig.period1.getTime();
+      if ((assetId === 'xau' || assetId === 'xau22k') && allPoints.length > 0) {
+         const oldestDataPoint = allPoints[0].time;
+         if (cutoff < oldestDataPoint) {
+           console.log(`  Fallback to Yahoo Finance for ${assetId} ${range}, beyond local history length`);
+           allPoints = []; // Force fallback below
+         }
+      }
+
+      if (allPoints.length > 0) {
+        // Filter points by requested range
+        let filteredData = allPoints.filter(d => d.time >= cutoff);
+        // If no points in range, use all available
+        if (filteredData.length === 0) filteredData = allPoints;
+
+        const responseData = {
+          assetId,
+          range,
+          symbol: assetId,
+          points: filteredData,
+          converted: false,
+        };
+        
+        // Cache and return
+        chartCache[cacheKey] = { timestamp: Date.now(), data: responseData };
+        return res.json(responseData);
+      } else if (assetId !== 'xau' && assetId !== 'xau22k') {
         return res.status(404).json({ error: `No chart data available for ${assetId}` });
       }
+      
+      // If we reach here for xau/xau22k, it means local history was missing or insufficient for the range.
+      // Execution continues down to Yahoo Finance fallback...
 
-      // Filter points by requested range
-      const rangeStart = rangeConfig.period1.getTime();
-      const rangeEnd = rangeConfig.period2.getTime();
-      let points = allPoints.filter(p => p.time >= rangeStart && p.time <= rangeEnd);
 
-      // If no points in range, use all available points
-      if (points.length === 0) points = allPoints;
-
-      const responseData = {
-        assetId,
-        range,
-        symbol: assetId,
-        points,
-        converted: false,
-      };
-
-      chartCache[cacheKey] = { data: responseData, timestamp: Date.now() };
-      console.log(`  ✅ Chart ${assetId} ${range}: ${points.length} points`);
-      return res.json(responseData);
     } catch (err) {
       console.error(`  ❌ Scraped chart failed for ${assetId}:`, err.message);
       return res.status(500).json({ error: `Failed to fetch chart data: ${err.message}` });
