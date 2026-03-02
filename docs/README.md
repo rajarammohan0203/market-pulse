@@ -498,7 +498,7 @@ Synthetic chart data generated from the 52-week price range (₹67,000 — ₹1,
 
 ```bash
 # 1. Clone and install dependencies
-cd gold-market-pulse
+cd market-pulse
 npm install
 
 # 2. Start both frontend and backend
@@ -535,7 +535,7 @@ npx vite --port 8080
 ## Project Structure
 
 ```
-gold-market-pulse/
+market-pulse/
 ├── server/
 │   └── index.js              # Express backend (~1090 lines)
 │                              #   ├── Yahoo Finance integration

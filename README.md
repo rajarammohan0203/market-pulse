@@ -119,8 +119,8 @@
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/your-username/gold-market-pulse.git
-cd gold-market-pulse
+git clone https://github.com/your-username/market-pulse.git
+cd market-pulse
 
 # 2. Install dependencies
 npm install
@@ -288,7 +288,7 @@ If the container is behaving unexpectedly:
 ## 📁 Project Structure
 
 ```
-gold-market-pulse/
+market-pulse/
 ├── Dockerfile                 # Multi-stage production build
 ├── .dockerignore              # Files excluded from Docker context
 ├── package.json               # Dependencies & scripts
