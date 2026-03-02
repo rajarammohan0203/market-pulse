@@ -1,6 +1,7 @@
 import axios from 'axios';
 
-const BASE_URL = 'http://localhost:8080';
+const args = process.argv.slice(2);
+const BASE_URL = args[0] || 'http://localhost:8080';
 const COLORS = {
   reset: '\x1b[0m',
   green: '\x1b[32m',
@@ -37,7 +38,8 @@ async function verifyDeployment() {
   // 2. Check Market Data API
   let assets = [];
   try {
-    const res = await axios.get(`${BASE_URL}/api/market-data`);
+    const apiBase = BASE_URL.includes('8080') ? 'http://localhost:3001' : BASE_URL;
+    const res = await axios.get(`${apiBase}/api/market-data`);
     if (res.status === 200 && typeof res.data === 'object') {
       // API returns an object map { "xau": {...}, ... }, convert to array for verification
       assets = Object.entries(res.data).map(([key, val]) => ({ ...val, id: key, symbol: key.toUpperCase() }));
@@ -108,7 +110,8 @@ async function verifyDeployment() {
     }
 
     try {
-      const url = `${BASE_URL}/api/chart-data/${item.id}?range=5Y`;
+      const apiBase = BASE_URL.includes('8080') ? 'http://localhost:3001' : BASE_URL;
+      const url = `${apiBase}/api/chart-data/${item.id}?range=5Y`;
       const start = Date.now();
       const res = await axios.get(url);
       const duration = Date.now() - start;
