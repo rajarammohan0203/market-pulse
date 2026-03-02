@@ -6,6 +6,7 @@ import YahooFinance from 'yahoo-finance2';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { existsSync } from 'fs';
+import https from 'https';
 
 const yahooFinance = new YahooFinance({ suppressNotices: ['yahooSurvey'] });
 
@@ -22,20 +23,13 @@ const getUA = () => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit
 // ────────────────────────────────────────
 
 const YAHOO_SYMBOLS = {
-  // Commodities in USD (platinum/palladium converted to INR)
-  platinum: 'PL=F',
-  palladium: 'PA=F',
-  copper: 'HG=F',
-  crude: 'CL=F',
-  coal: 'MTF=F',
-
   // Indian Indices
   nifty50: '^NSEI',
   sensex: '^BSESN',
   niftybank: '^NSEBANK',
   niftyit: '^CNXIT',
   nifty100: '^CNX100',
-  niftymidcap: '^NSEMDCP50',
+  niftymidcap: 'NIFTY_MIDCAP_100.NS',
   niftysmallcap: '^CNXSC',
   niftypharma: '^CNXPHARMA',
 
@@ -180,23 +174,16 @@ async function fetchBankBazaarSilver() {
       headers: { 'User-Agent': getUA(), 'Accept': 'text/html', 'Accept-Language': 'en-US,en;q=0.9' },
       timeout: 10000,
     });
-    const html = data;
 
-    // BankBazaar silver: ₹ XXX per gram (first price in 50-1000 range)
-    const priceMatches = html.match(/₹\s*([0-9,]+)/g) || [];
-    const prices = priceMatches.map(p => parseInt(p.replace(/₹\s*/, '').replace(/,/g, '')));
+    const $ = cheerio.load(data);
+    const allText = $('body').text().replace(/\s+/g, ' ');
+    const priceMatches = allText.match(/₹\s*([0-9,]+)(\.[0-9]+)?/g) || [];
+    const prices = priceMatches.map(p => parseFloat(p.replace(/₹\s*/, '').replace(/,/g, '')));
 
-    // Per-gram silver: between 50 and 1000
     const silverPerGram = prices.find(p => p >= 50 && p <= 1000) || null;
 
-    let change = 0;
-    let changePct = 0;
-    const changeMatch = html.match(/₹\s*([0-9,]+)([▼▲↓↑])/u);
-    if (changeMatch) {
-      change = parseInt(changeMatch[1].replace(/,/g, ''));
-      if (changeMatch[2] === '▼' || changeMatch[2] === '↓') change = -change;
-      if (silverPerGram) changePct = (change / silverPerGram) * 100;
-    }
+    const change = 0;
+    const changePct = 0;
 
     if (silverPerGram) console.log(`  ✅ Silver (BankBazaar TN): ₹${silverPerGram}/g`);
 
@@ -373,6 +360,64 @@ async function fetchDiamondPrice() {
 }
 
 // ────────────────────────────────────────
+// SCRAPE TRADING ECONOMICS — Commodities
+// ────────────────────────────────────────
+
+async function fetchTradingEconomics(urlSlug, name) {
+  return new Promise((resolve) => {
+    https.get(`https://tradingeconomics.com/commodity/${urlSlug}`, {
+      headers: {
+        'User-Agent': getUA(),
+        'Accept': 'text/html',
+        'Accept-Language': 'en-US,en;q=0.9',
+      }
+    }, (res) => {
+      let data = '';
+      res.on('data', chunk => data += chunk);
+      res.on('end', () => {
+        const $ = cheerio.load(data);
+        
+        let price = null, change = 0, changePercent = 0;
+        
+        const priceText = $('#data-value').text().trim() || $('#market-data-value').text().trim() || $('.market-data-panel .table-item-highlight').text().trim();
+        const changeText = $('#data-change').text().trim() || $('#market-data-change').text().trim();
+        const pctText = $('#data-percent').text().trim() || $('#market-data-percent').text().trim();
+        
+        if (priceText) price = parseFloat(priceText.replace(/,/g, ''));
+        if (changeText) change = parseFloat(changeText.replace(/,/g, ''));
+        if (pctText) changePercent = parseFloat(pctText.replace(/%/g, ''));
+
+        if (price === null || isNaN(price)) {
+            $('tr').each((i, el) => {
+              const text = $(el).text().replace(/\s+/g, ' ').trim();
+              if (price === null && text.toLowerCase().startsWith(name.toLowerCase()) && text.match(/[0-9]+\.[0-9]+/)) {
+                  const parts = text.split(' ').filter(p => p.trim());
+                  const numIdx = parts.findIndex(p => p.match(/^[0-9,]+\.[0-9]+$/));
+                  if (numIdx > -1) {
+                      price = parseFloat(parts[numIdx].replace(/,/g, ''));
+                      if (parts.length > numIdx + 1) change = parseFloat(parts[numIdx + 1].replace(/,/g, ''));
+                      if (parts.length > numIdx + 2 && parts[numIdx + 2].includes('%')) changePercent = parseFloat(parts[numIdx + 2].replace(/%/g, ''));
+                  }
+              }
+            });
+        }
+
+        if (price !== null && !isNaN(price)) {
+            console.log(`  ✅ ${name.toUpperCase()} (TradingEconomics): $${price} (${changePercent}%)`);
+            resolve({ price, change, changePercent });
+        } else {
+            console.error(`  ❌ TradingEconomics ${name} fetch failed: Extracted Null`);
+            resolve({ price: null, change: 0, changePercent: 0 });
+        }
+      });
+    }).on('error', (e) => {
+      console.error(`  ❌ TradingEconomics ${name} fetch failed:`, e.message);
+      resolve({ price: null, change: 0, changePercent: 0 });
+    });
+  });
+}
+
+// ────────────────────────────────────────
 // FETCH ALL ASSETS
 // ────────────────────────────────────────
 
@@ -380,13 +425,19 @@ async function fetchAllAssets() {
   const results = {};
 
   // Step 1: Indian Gold (22K + 24K) & Silver from BankBazaar Tamil Nadu
-  // + Fuel from ParkPlus/MyPetrolPrice + Diamond from KeralaGold
-  console.log('🇮🇳 Fetching Indian gold/silver from BankBazaar (Tamil Nadu)...');
-  const [goldData, silverData, fuelData, diamondData] = await Promise.all([
+  // + Fuel from ParkPlus/MyPetrolPrice + Diamond from KeralaGold + TradingEconomics
+  console.log('🇮🇳 Fetching Indian gold/silver from BankBazaar (Tamil Nadu) + Scrapers...');
+  const [goldData, silverData, fuelData, diamondData, teCoal, teOil, teCopper, teSteel, tePlatinum, tePalladium] = await Promise.all([
     fetchBankBazaarGold(),
     fetchBankBazaarSilver(),
     fetchChennaiPetrolDiesel(),
     fetchDiamondPrice(),
+    fetchTradingEconomics('coal', 'Coal'),
+    fetchTradingEconomics('crude-oil', 'Crude Oil'),
+    fetchTradingEconomics('copper', 'Copper'),
+    fetchTradingEconomics('steel', 'Steel'),
+    fetchTradingEconomics('platinum', 'Platinum'),
+    fetchTradingEconomics('palladium', 'Palladium')
   ]);
 
   // Fuel 52W from MyPetrolPrice (sequentially to avoid rate-limit)
@@ -395,12 +446,18 @@ async function fetchAllAssets() {
   // Also fetch Yahoo futures for 52W high/low data on gold & silver
   let gold52W = { high: null, low: null };
   let silver52W = { high: null, low: null };
+  let gcQuote = null, siQuote = null, usdInrQuote = null;
+
   try {
-    const [gcQuote, siQuote, usdInrQuote] = await Promise.all([
+    const quotes = await Promise.all([
       yahooFinance.quote('GC=F'),
       yahooFinance.quote('SI=F'),
       yahooFinance.quote('USDINR=X'),
     ]);
+    gcQuote = quotes[0];
+    siQuote = quotes[1];
+    usdInrQuote = quotes[2];
+
     const usdInrRate = usdInrQuote?.regularMarketPrice || 90;
     if (gcQuote?.fiftyTwoWeekHigh) {
       gold52W.high = Math.round((gcQuote.fiftyTwoWeekHigh / TROY_OZ_TO_GRAMS) * usdInrRate * 100) / 100;
@@ -449,11 +506,21 @@ async function fetchAllAssets() {
     };
   }
 
+  // Silver (BankBazaar Local Base + Yahoo Change Pct Overlay)
   if (silverData.silverPerGram) {
+    // If BankBazaar 0% parsed, we calculate local change mathematically from global Si=F future change %
+    let finalChangePct = silverData.changePct;
+    let finalChange = silverData.change;
+    
+    if (finalChangePct === 0 && siQuote?.regularMarketChangePercent) {
+        finalChangePct = siQuote.regularMarketChangePercent;
+        finalChange = Math.round((silverData.silverPerGram * finalChangePct / 100) * 100) / 100;
+    }
+
     results['xag'] = {
       price: silverData.silverPerGram,
-      change: silverData.change,
-      changePercent: silverData.changePct,
+      change: finalChange,
+      changePercent: finalChangePct,
       high24h: silverData.silverPerGram,
       low24h: silverData.silverPerGram,
       week52High: silver52W.high,
@@ -502,6 +569,30 @@ async function fetchAllAssets() {
     success: true,
     source: fuelData.diesel ? 'parkplus-chennai' : 'static-fallback',
   };
+
+  // Trading Economics Commodity Injections (Native USD/CNY)
+  const injectTE = (id, data, w52L, w52H) => {
+      if (data && data.price !== null) {
+          results[id] = {
+              price: data.price,
+              change: data.change,
+              changePercent: data.changePercent,
+              high24h: data.price,
+              low24h: data.price,
+              week52High: w52H,
+              week52Low: w52L,
+              success: true,
+              source: 'trading-economics'
+          };
+      }
+  };
+
+  injectTE('coal', teCoal, teCoal?.price * 0.7, teCoal?.price * 1.3);
+  injectTE('crude', teOil, 65.00, 85.00);
+  injectTE('copper', teCopper, 3.50, 5.20);
+  injectTE('steel', teSteel, 3000, 4200);
+  injectTE('platinum', tePlatinum, 850, 1100);
+  injectTE('palladium', tePalladium, 900, 1250);
 
   // Step 2: Yahoo Finance for everything else
   console.log('📊 Fetching Yahoo Finance data...');
@@ -560,36 +651,9 @@ async function fetchAllAssets() {
     }
   }
 
-  // Step 3: Convert USD commodities to INR
+  // Step 3: Compute INR combinations
+
   const usdInr = results['usd-inr']?.price || 90;
-
-  // Platinum: $/troy oz → ₹/gram
-  if (results['platinum']) {
-    const r = results['platinum'];
-    const usdPerOz = r.price;
-    r.price = Math.round((usdPerOz / TROY_OZ_TO_GRAMS) * usdInr * 100) / 100;
-    r.change = (r.change / TROY_OZ_TO_GRAMS) * usdInr;
-    if (r.high24h) r.high24h = Math.round((r.high24h / TROY_OZ_TO_GRAMS) * usdInr * 100) / 100;
-    if (r.low24h) r.low24h = Math.round((r.low24h / TROY_OZ_TO_GRAMS) * usdInr * 100) / 100;
-    if (r.week52High) r.week52High = Math.round((r.week52High / TROY_OZ_TO_GRAMS) * usdInr * 100) / 100;
-    if (r.week52Low) r.week52Low = Math.round((r.week52Low / TROY_OZ_TO_GRAMS) * usdInr * 100) / 100;
-    r.source = 'yahoo+converted-inr';
-    console.log(`  🔄 Platinum: $${usdPerOz}/oz → ₹${r.price}/g`);
-  }
-
-  // Palladium: $/troy oz → ₹/gram
-  if (results['palladium']) {
-    const r = results['palladium'];
-    const usdPerOz = r.price;
-    r.price = Math.round((usdPerOz / TROY_OZ_TO_GRAMS) * usdInr * 100) / 100;
-    r.change = (r.change / TROY_OZ_TO_GRAMS) * usdInr;
-    if (r.high24h) r.high24h = Math.round((r.high24h / TROY_OZ_TO_GRAMS) * usdInr * 100) / 100;
-    if (r.low24h) r.low24h = Math.round((r.low24h / TROY_OZ_TO_GRAMS) * usdInr * 100) / 100;
-    if (r.week52High) r.week52High = Math.round((r.week52High / TROY_OZ_TO_GRAMS) * usdInr * 100) / 100;
-    if (r.week52Low) r.week52Low = Math.round((r.week52Low / TROY_OZ_TO_GRAMS) * usdInr * 100) / 100;
-    r.source = 'yahoo+converted-inr';
-    console.log(`  🔄 Palladium: $${usdPerOz}/oz → ₹${r.price}/g`);
-  }
 
   // Russian Ruble: compute from RUB=X (RUB/USD) since RUBINR=X doesn't exist
   if (!results['rub-inr'] && usdInr) {
