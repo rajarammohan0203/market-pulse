@@ -68,7 +68,7 @@ async function crossChart(id, range) {
 }
 
 async function metalChart(id, range) {
-  const local = getPriceHistory(id);
+  const local = await getPriceHistory(id);
   if (!local.length) throw new ChartError('Price not loaded yet. Please try again in a moment.', 503);
 
   if (local[0].time <= startOf(RANGES[range])) return { points: local };
@@ -83,8 +83,8 @@ async function metalChart(id, range) {
   };
 }
 
-function fuelChart(id, range) {
-  const all = getPriceHistory(id);
+async function fuelChart(id, range) {
+  const all = await getPriceHistory(id);
   if (all.length < 2) throw new ChartError('Price not loaded yet. Please try again in a moment.', 503);
   const short = all[0].time > startOf(RANGES[range]) + 7 * DAY;
   return {
@@ -115,7 +115,7 @@ export async function getChart(id, range) {
   let chart;
   try {
     if (id in WORLD_METALS) chart = await metalChart(id, range);
-    else if (DAILY_HISTORY.has(id)) chart = fuelChart(id, range);
+    else if (DAILY_HISTORY.has(id)) chart = await fuelChart(id, range);
     else if (id in CROSS_RATES) chart = await crossChart(id, range);
     else chart = await yahooChart(isAdded ? yahooName(id) : yahooSymbol(id), range, isAdded);
   } catch (err) {

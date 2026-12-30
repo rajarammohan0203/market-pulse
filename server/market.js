@@ -172,7 +172,15 @@ function describe(id) {
   return asset;
 }
 
-export function getPriceHistory(id) {
+/**
+ * The daily prices that came with a web page. On Vercel this can be the first question to a new server,
+ * so it starts the update itself, and waits a moment when there is no price yet.
+ */
+export async function getPriceHistory(id) {
+  pages.startIfDue();
+  for (const end = Date.now() + 8000; !prices.has(id) && pages.running && Date.now() < end;) {
+    await new Promise((resolve) => setTimeout(resolve, 50)); // only for this price, not for the slowest website
+  }
   const data = prices.get(id);
   if (!data) return [];
   return data.history ?? [{ time: data.fetchedAt, price: data.price }];
