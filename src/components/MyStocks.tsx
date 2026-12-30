@@ -43,7 +43,7 @@ const Totals = ({ holdings, assets, money }: Pick<MyStocksProps, "holdings" | "a
   return (
     <>
       {total.invested > 0 && (
-        <dl className="grid grid-cols-2 gap-3 rounded-lg bg-muted/50 p-3 text-sm lg:grid-cols-4">
+        <dl className="[overflow-wrap:anywhere] grid grid-cols-2 gap-3 rounded-lg bg-muted/50 p-3 text-sm lg:grid-cols-4">
           <div><dt className="text-xs text-muted-foreground">You paid</dt><dd className="font-mono font-semibold">{money.text(total.invested)}</dd></div>
           <div><dt className="text-xs text-muted-foreground">Value now</dt><dd className="font-mono font-semibold">{money.text(total.value)}{money !== RUPEES && <span className="block text-xs font-normal text-muted-foreground">{RUPEES.text(total.value)}</span>}</dd></div>
           <div>

@@ -84,7 +84,7 @@ const Total = ({ wealth, before }: { wealth: Wealth; before: { month: string; ne
   const { groups, owned, owed, net, missing, isLoading } = wealth;
   const change = before ? net - before.net : 0;
   return (
-    <Card role="region" aria-label="Your total" className="space-y-4 border-primary/40 bg-card p-4 md:p-5">
+    <Card role="region" aria-label="Your total" className="[overflow-wrap:anywhere] space-y-4 border-primary/40 bg-card p-4 md:p-5">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div>
           <p className="text-sm text-muted-foreground">Your total wealth</p>

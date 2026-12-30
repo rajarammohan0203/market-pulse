@@ -134,7 +134,7 @@ export const OfferPage = ({ part, onOpen, onSalary }: { part: string; onOpen: (c
           </Card>
 
           <Card className="border-border bg-card p-4">
-            <table className="w-full text-sm">
+            <div className="overflow-x-auto"><table className="w-full text-sm">
               <caption className="pb-2 text-left font-bold text-foreground">Month by month</caption>
               <thead><tr className="border-b border-border text-muted-foreground"><th className="py-2 text-left font-normal"><span className="sr-only">What</span></th><th scope="col" className="py-2 pl-2 text-right font-medium">India</th><th scope="col" className="py-2 pl-2 text-right font-medium">{nameOf(code)}</th></tr></thead>
               <tbody className="divide-y divide-border">
@@ -145,7 +145,7 @@ export const OfferPage = ({ part, onOpen, onSalary }: { part: string; onOpen: (c
                 {input.emis > 0 && <Row name="EMIs in India" home={rupees(input.emis)} there={result.emisThere === null ? "—" : money(result.emisThere)} />}
                 <Row isStrong name="Left to save" home={rupees(result.left)} there={<>{money(result.leftThere)}{inRupees !== null && there.currency !== "INR" && <span className="block text-xs font-normal text-muted-foreground">{rupees(inRupees)}</span>}</>} />
               </tbody>
-            </table>
+            </table></div>
             {result.providentFund > 0 && <p className="pt-2 text-xs text-muted-foreground">Your provident fund of {rupees(result.providentFund / 12)} a month is also your savings in India. It is not counted in "Left to save".</p>}
           </Card>
         </>

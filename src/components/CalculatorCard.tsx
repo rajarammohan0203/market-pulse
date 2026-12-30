@@ -31,7 +31,7 @@ export const NumberField = ({ label, value, onChange }: { label: string; value: 
 };
 
 export const Result = ({ rows, total }: { rows: [string, string][]; total: [string, string] }) => (
-  <dl className="rounded-lg bg-primary/10 p-3 space-y-1.5 text-sm">
+  <dl className="overflow-x-auto rounded-lg bg-primary/10 p-3 space-y-1.5 text-sm">
     {rows.map(([name, value]) => (
       <div key={name} className="flex justify-between gap-3 text-muted-foreground"><dt>{name}</dt><dd className="font-mono">{value}</dd></div>
     ))}
