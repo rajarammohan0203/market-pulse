@@ -1,614 +1,192 @@
-# MarketPulse — Real-Time Market Monitor
+# How MarketPulse works
 
-> A comprehensive real-time financial dashboard that tracks **41+ assets** across commodities, Indian indices, global indices, currencies, and fuel prices — all in one premium dark-themed UI.
-
----
-
-## Table of Contents
-
-- [Overview](#overview)
-- [Technology Stack](#technology-stack)
-- [Architecture](#architecture)
-- [Data Flow Diagram](#data-flow-diagram)
-- [Data Sources & Fetch Methods](#data-sources--fetch-methods)
-- [Asset Categories](#asset-categories)
-  - [Commodities (10 assets)](#1-commodities-10-assets)
-  - [Indian Indices (8 assets)](#2-indian-indices-8-assets)
-  - [Currencies (12 assets)](#3-currencies-12-assets)
-  - [Global Indices (9 assets)](#4-global-indices-9-assets)
-  - [Fuel (2 assets)](#5-fuel-2-assets)
-- [API Endpoints](#api-endpoints)
-- [Caching Strategy](#caching-strategy)
-- [Chart System](#chart-system)
-- [Frontend Components](#frontend-components)
-- [How to Run](#how-to-run)
-- [Project Structure](#project-structure)
-
----
-
-## Overview
-
-MarketPulse is a **single-page application** that provides real-time price tracking for Indian and global financial assets. It features:
-
-- **Live price cards** with green/red flash animations on price changes
-- **Interactive charts** (1D, 1W, 1M, 3M, 1Y, 2Y, 3Y, 5Y) for all assets
-- **52-week high/low range bars** for every asset
-- **Day high/low bars** with visual position indicator
-- **Sparkline mini-charts** on each card
-- **Scrolling market ticker** at the top
-- **Watchlist** with favorites (saved in localStorage)
-- **Search/filter** across all assets
-- **Grid/Table view** toggle
-- **Auto-refresh** every 60 seconds + manual refresh button
-
----
-
-## Technology Stack
-
-### Frontend
-
-| Technology               | Purpose                                                           |
-| ------------------------ | ----------------------------------------------------------------- |
-| **React 18**             | UI framework (functional components + hooks)                      |
-| **TypeScript**           | Type-safe development                                             |
-| **Vite 5**               | Build tool & dev server (port 8080)                               |
-| **TailwindCSS 3**        | Utility-first styling with dark theme                             |
-| **shadcn/ui** (Radix UI) | Accessible UI primitives (buttons, dialogs, tabs, tooltips, etc.) |
-| **Recharts 2**           | Interactive area/line charts with gradient fills                  |
-| **TanStack React Query** | Server state management & caching                                 |
-| **React Router DOM 6**   | Client-side routing                                               |
-| **Lucide React**         | Icon library                                                      |
-| **date-fns**             | Date formatting                                                   |
-
-### Backend
-
-| Technology         | Purpose                                                          |
-| ------------------ | ---------------------------------------------------------------- |
-| **Node.js** (ESM)  | Server runtime                                                   |
-| **Express 5**      | HTTP server framework (port 3001)                                |
-| **yahoo-finance2** | Yahoo Finance API wrapper for quotes & charts                    |
-| **axios**          | HTTP client for web scraping                                     |
-| **cheerio**        | HTML parser for scraping (BankBazaar, MyPetrolPrice, KeralaGold) |
-| **CORS**           | Cross-origin support for dev environment                         |
-
----
-
-## Architecture
-
-```mermaid
-graph TB
-    subgraph Frontend["Frontend (React + Vite — :8080)"]
-        UI["UI Components"]
-        Hook["useMarketData Hook"]
-        Chart["MainChart Component"]
-        RQ["React Query"]
-    end
-
-    subgraph Backend["Backend (Express — :3001)"]
-        API["/api/market-data"]
-        ChartAPI["/api/chart-data/:assetId"]
-        Cache["In-Memory Cache (5min TTL)"]
-        ChartCache["Chart Cache (30min TTL)"]
-        Fetch["fetchAllAssets()"]
-    end
-
-    subgraph Sources["External Data Sources"]
-        BB["BankBazaar.com"]
-        PP["ParkPlus.io"]
-        MPP["MyPetrolPrice.com"]
-        KG["KeralaGold.com"]
-        YF["Yahoo Finance API"]
-        TE["TradingEconomics.com"]
-    end
-
-    UI --> Hook
-    Hook -->|"fetch every 60s"| API
-    Chart -->|"on asset click"| ChartAPI
-    API --> Cache
-    Cache -->|"miss"| Fetch
-    ChartAPI --> ChartCache
-    ChartAPI -->|"Yahoo assets"| YF
-    Fetch --> BB
-    Fetch --> PP
-    Fetch --> MPP
-    Fetch --> KG
-    Fetch --> YF
-    Fetch --> TE
-```
-
----
-
-## Data Flow Diagram
-
-This diagram shows the **complete lifecycle** of a data fetch, from server startup to UI rendering:
-
-```mermaid
-sequenceDiagram
-    participant S as Server Startup
-    participant Cache as In-Memory Cache
-    participant BB as BankBazaar
-    participant PP as ParkPlus.io
-    participant MPP as MyPetrolPrice
-    participant KG as KeralaGold
-    participant YF as Yahoo Finance
-    participant UI as React Frontend
-
-    Note over S: Server starts on :3001
-    S->>S: Pre-warm cache (fetchAllAssets)
-
-    par Step 1 — Parallel Scraping
-        S->>BB: GET bankbazaar.com/gold-rate-tamil-nadu (Cheerio)
-        BB-->>S: Gold 22K ₹/g, Gold 24K ₹/g
-        S->>BB: GET bankbazaar.com/silver-rate-tamil-nadu (Cheerio)
-        BB-->>S: Silver ₹/g
-        S->>PP: GET parkplus.io/...chennai (JSON from __NEXT_DATA__)
-        PP-->>S: Petrol ₹/L, Diesel ₹/L + 10-day history
-        S->>KG: GET keralagold.com/diamond-rate-india (Cheerio)
-        KG-->>S: Diamond ₹/ct + variants range
-        S->>TE: GET tradingeconomics.com/commodity/{slug} (https+Cheerio)
-        TE-->>S: Coal $/ton, Crude Oil $/bbl, Copper $/lb, Steel CNY/T, Platinum $/oz, Palladium $/oz
-    end
-
-    S->>MPP: GET mypetrolprice.com (sequential)
-    MPP-->>S: Petrol 52W High/Low, Diesel 52W High/Low
-
-    par Step 2 — Yahoo Finance (batched)
-        S->>YF: quote() — Batch 1/5 (8 symbols)
-        YF-->>S: Price, Change, 52W data
-        Note over S: Wait 3-5s between batches
-        S->>YF: quote() — Batch 2/5
-        S->>YF: quote() — Batch 3/5
-        S->>YF: quote() — Batch 4/5
-        S->>YF: quote() — Batch 5/5
-    end
-
-    S->>S: Compute RUB/INR from RUB/USD
-    S->>Cache: Store results (5-min TTL)
-
-    loop Every 60 seconds
-        UI->>Cache: GET /api/market-data
-        Cache-->>UI: JSON (40+ assets)
-        UI->>UI: Update prices, flash animations
-    end
-
-    UI->>UI: User clicks asset card
-    UI->>Cache: GET /api/chart-data/petrol?range=1M
-    alt Yahoo Finance Asset
-        Cache->>YF: yahooFinance.chart(symbol, range)
-        YF-->>Cache: Historical OHLCV data
-    else Fuel/Diamond Asset
-        Cache->>Cache: Build from ParkPlus history + synthetic 52W
-    end
-    Cache-->>UI: Chart points array
-```
-
----
-
-## Data Sources & Fetch Methods
-
-### Source Details
-
-| Source               | URL                                                     | Method                                                | Data Extracted                                     | Assets                                              |
-| -------------------- | ------------------------------------------------------- | ----------------------------------------------------- | -------------------------------------------------- | --------------------------------------------------- |
-| **BankBazaar**       | `bankbazaar.com/gold-rate-tamil-nadu`                   | HTTP GET + Cheerio HTML parsing                       | Gold 22K/24K per gram (₹), daily change            | Gold 24K, Gold 22K                                  |
-| **BankBazaar**       | `bankbazaar.com/silver-rate-tamil-nadu`                 | HTTP GET + Cheerio HTML parsing                       | Silver per gram (₹), daily change                  | Silver                                              |
-| **ParkPlus.io**      | `parkplus.io/fuel-price/petrol-diesel-price-in-chennai` | HTTP GET + Regex JSON extraction from `__NEXT_DATA__` | Petrol/Diesel ₹/L, 10-day daily history with dates | Petrol, Diesel                                      |
-| **MyPetrolPrice**    | `mypetrolprice.com/2/Petrol-price-in-Chennai`           | HTTP GET + Cheerio HTML parsing                       | 52-week high/low for petrol & diesel               | Petrol 52W, Diesel 52W                              |
-| **KeralaGold**       | `keralagold.com/diamond-rate-india`                     | HTTP GET + Cheerio HTML parsing                       | Diamond per carat (₹), variant price range for 52W | Diamond                                             |
-| **TradingEconomics** | `tradingeconomics.com/commodity/{slug}`                 | Native `https` GET + Cheerio HTML parsing             | Price, change, %change for 6 commodities           | Coal, Crude Oil, Copper, Steel, Platinum, Palladium |
-| **Yahoo Finance**    | `yahoo-finance2` npm library                            | `yahooFinance.quote(symbol)` API                      | Price, change, 24h high/low, 52W high/low          | Indices, currencies, Gold/Silver 52W                |
-| **Yahoo Finance**    | `yahoo-finance2` npm library                            | `yahooFinance.chart(symbol, options)` API             | Historical OHLCV time series                       | Chart data for Yahoo-sourced assets                 |
-
-### Fetch Frequency
-
-| Event                       | Frequency            | Details                                                                   |
-| --------------------------- | -------------------- | ------------------------------------------------------------------------- |
-| **Server startup**          | Once                 | Pre-warms cache with all 40+ assets                                       |
-| **Auto-refresh (frontend)** | Every **60 seconds** | `useMarketData` hook polls `/api/market-data`                             |
-| **Manual refresh**          | On button click      | User clicks "Refresh" → calls `/api/market-data/refresh` (bypasses cache) |
-| **Cache expiry**            | Every **5 minutes**  | Server fetches fresh data from all sources when cache expires             |
-| **Chart data cache**        | Every **30 minutes** | Per asset+range combination, cached independently                         |
-
-### Rate Limiting Strategy
-
-Yahoo Finance requests are **batched** to avoid rate limiting:
-
-- **Batch size**: 8 symbols per batch
-- **Delay between batches**: 3–5 seconds (randomized)
-- **Total batches**: 5 (for 32 Yahoo symbols)
-- **MyPetrolPrice**: Fetched **sequentially** (not in parallel) to avoid 429 errors
-
----
-
-## Asset Categories
-
-### 1. Commodities (10 assets)
-
-| Asset         | ID          | Source           | Unit  | How Price is Obtained                              |
-| ------------- | ----------- | ---------------- | ----- | -------------------------------------------------- |
-| Gold (24K)    | `xau`       | BankBazaar TN    | ₹/g   | Scraped from Tamil Nadu gold rate page             |
-| Gold (22K)    | `xau22k`    | BankBazaar TN    | ₹/g   | Scraped alongside 24K, ratio ≈ 0.953               |
-| Silver        | `xag`       | BankBazaar TN    | ₹/g   | Scraped from Tamil Nadu silver rate page           |
-| Platinum      | `platinum`  | TradingEconomics | $/oz  | Direct from TradingEconomics commodity page        |
-| Palladium     | `palladium` | TradingEconomics | $/oz  | Direct from TradingEconomics commodity page        |
-| Copper        | `copper`    | TradingEconomics | $/lb  | Direct from TradingEconomics commodity page        |
-| Steel         | `steel`     | TradingEconomics | CNY/T | Direct from TradingEconomics commodity page        |
-| Diamond (1ct) | `diamond`   | KeralaGold       | ₹/ct  | Scraped retail price per carat from KeralaGold.com |
-| Coal          | `coal`      | TradingEconomics | $/ton | Direct from TradingEconomics commodity page        |
-| Crude Oil     | `crude`     | TradingEconomics | $/bbl | Direct from TradingEconomics commodity page        |
-
-**Unit Notes:**
-
-- Platinum & Palladium: Displayed in native **USD/oz** from TradingEconomics (no INR conversion)
-- Steel: Displayed in **CNY/T** (Chinese Yuan per metric ton)
-- Gold/Silver 52W: Fetched from Yahoo (`GC=F`, `SI=F`), converted to ₹/g using live USD/INR rate
-
----
-
-### 2. Indian Indices (8 assets)
-
-| Index            | ID              | Yahoo Symbol | Description                               |
-| ---------------- | --------------- | ------------ | ----------------------------------------- |
-| Nifty 50         | `nifty50`       | `^NSEI`      | NSE benchmark index (50 large-cap stocks) |
-| Sensex           | `sensex`        | `^BSESN`     | BSE benchmark index (30 large-cap stocks) |
-| Nifty Bank       | `niftybank`     | `^NSEBANK`   | Banking sector index                      |
-| Nifty IT         | `niftyit`       | `^CNXIT`     | Information Technology sector index       |
-| Nifty 100        | `nifty100`      | `^CNX100`    | Top 100 companies by market cap           |
-| Nifty Midcap 100 | `niftymidcap`   | `^NSEMDCP50` | Mid-cap companies index                   |
-| Nifty Small Cap  | `niftysmallcap` | `^CNXSC`     | Small-cap companies index                 |
-| Nifty Pharma     | `niftypharma`   | `^CNXPHARMA` | Pharmaceutical sector index               |
-
-**Data Method**: All fetched via `yahooFinance.quote(symbol)` — returns real-time price, change, day high/low, and 52-week high/low.
-
----
-
-### 3. Currencies (12 assets)
-
-| Currency           | ID        | Yahoo Symbol | Flag |
-| ------------------ | --------- | ------------ | ---- |
-| US Dollar          | `usd-inr` | `USDINR=X`   | 🇺🇸   |
-| Euro               | `eur-inr` | `EURINR=X`   | 🇪🇺   |
-| British Pound      | `gbp-inr` | `GBPINR=X`   | 🇬🇧   |
-| Japanese Yen       | `jpy-inr` | `JPYINR=X`   | 🇯🇵   |
-| Chinese Yuan       | `cny-inr` | `CNYINR=X`   | 🇨🇳   |
-| UAE Dirham         | `aed-inr` | `AEDINR=X`   | 🇦🇪   |
-| Malaysian Ringgit  | `myr-inr` | `MYRINR=X`   | 🇲🇾   |
-| Singapore Dollar   | `sgd-inr` | `SGDINR=X`   | 🇸🇬   |
-| New Zealand Dollar | `nzd-inr` | `NZDINR=X`   | 🇳🇿   |
-| Australian Dollar  | `aud-inr` | `AUDINR=X`   | 🇦🇺   |
-| Thai Baht          | `thb-inr` | `THBINR=X`   | 🇹🇭   |
-| Russian Ruble      | `rub-inr` | Computed     | 🇷🇺   |
-
-**Special Case — Russian Ruble:**
-`RUBINR=X` doesn't exist on Yahoo Finance. Instead, the server:
-
-1. Fetches `RUB=X` (RUB/USD rate)
-2. Computes `RUB/INR = USD_INR / RUB_USD`
-3. Inverts 52W high/low accordingly
-
----
-
-### 4. Global Indices (9 assets)
-
-| Index              | ID            | Yahoo Symbol | Country      |
-| ------------------ | ------------- | ------------ | ------------ |
-| Dow Jones          | `dow`         | `^DJI`       | 🇺🇸 USA       |
-| S&P 500            | `sp500`       | `^GSPC`      | 🇺🇸 USA       |
-| NASDAQ             | `nasdaq`      | `^IXIC`      | 🇺🇸 USA       |
-| Dow Futures        | `dow-futures` | `YM=F`       | 🇺🇸 USA       |
-| NIKKEI 225         | `nikkei`      | `^N225`      | 🇯🇵 Japan     |
-| Hang Seng          | `hangseng`    | `^HSI`       | 🇭🇰 Hong Kong |
-| DAX                | `dax`         | `^GDAXI`     | 🇩🇪 Germany   |
-| FTSE 100           | `ftse`        | `^FTSE`      | 🇬🇧 UK        |
-| Shanghai Composite | `shanghai`    | `000001.SS`  | 🇨🇳 China     |
-
-**Data Method**: All fetched via `yahooFinance.quote(symbol)`.
-
----
-
-### 5. Fuel (2 assets)
-
-| Fuel   | ID       | Primary Source        | 52W Source        | Unit |
-| ------ | -------- | --------------------- | ----------------- | ---- |
-| Petrol | `petrol` | ParkPlus.io (Chennai) | MyPetrolPrice.com | ₹/L  |
-| Diesel | `diesel` | ParkPlus.io (Chennai) | MyPetrolPrice.com | ₹/L  |
-
-**How Fuel Prices are Fetched:**
-
-1. **ParkPlus.io** — Primary source for current price + 10-day history:
-   - Fetches HTML page and extracts embedded `__NEXT_DATA__` JSON
-   - Parses `"petrol":[...]` and `"diesel":[...]` arrays from the JSON
-   - Each entry has `{ date, price, change }` — 10 days of daily data
-   - Provides: current price, daily change, sparkline data, dated history for charts
-
-2. **MyPetrolPrice.com** — 52-week high/low (secondary):
-   - Fetched **sequentially** after ParkPlus (to avoid rate limiting)
-   - Uses Cheerio to parse `span.highLowPrice_52_high/low` elements
-   - Fetches petrol first, waits 2s, then fetches diesel
-
----
-
-## API Endpoints
-
-| Endpoint                                | Method | Description                                         | Cache                      |
-| --------------------------------------- | ------ | --------------------------------------------------- | -------------------------- |
-| `GET /api/market-data`                  | GET    | Returns all 40+ assets. Serves from cache if valid. | 5-min TTL                  |
-| `GET /api/market-data/refresh`          | GET    | Force-refreshes all data, bypassing cache.          | Replaces cache             |
-| `GET /api/chart-data/:assetId?range=1M` | GET    | Returns chart data points for a specific asset.     | 30-min TTL per asset+range |
-
-### Chart Data Response Format
-
-```json
-{
-  "points": [
-    { "time": 1771353000000, "price": 100.8 },
-    { "time": 1771266600000, "price": 100.8 }
-  ],
-  "range": "1M",
-  "symbol": "petrol",
-  "source": "scraped-cached"
-}
-```
-
-### Market Data Response Format
-
-```json
-{
-  "xau": {
-    "price": 14942,
-    "change": 0,
-    "changePercent": 0,
-    "high24h": 14942,
-    "low24h": 14942,
-    "week52High": 16278.8,
-    "week52Low": 8258.88,
-    "success": true,
-    "source": "bankbazaar-tamil-nadu"
-  },
-  "petrol": {
-    "price": 100.8,
-    "change": -0.1,
-    "changePercent": -0.099,
-    "sparkline": [100.8, 100.85, ...],
-    "history": [{ "date": "2026-02-18", "price": 100.8 }, ...],
-    "week52High": 110.08,
-    "week52Low": 94.76,
-    "source": "parkplus-chennai"
-  }
-}
-```
-
-Supported chart ranges: `1D`, `1W`, `1M`, `3M`, `1Y`, `2Y`, `3Y`, `5Y`
-
----
-
-## Caching Strategy
+For developers. New here? Start with the [README](../README.md). To publish a version, see [DEPLOY.md](DEPLOY.md).
 
 ```mermaid
 graph LR
-    subgraph Market Data Cache
-        A["Request arrives"] --> B{Cache valid?}
-        B -->|"Yes (< 5 min old)"| C["Return cached data"]
-        B -->|"No (expired)"| D["fetchAllAssets()"]
-        D --> E["Store in cache"]
-        E --> C
-    end
-
-    subgraph Chart Cache
-        F["Chart request"] --> G{Chart cached?}
-        G -->|"Yes (< 30 min old)"| H["Return cached chart"]
-        G -->|"No"| I{Yahoo or Scraped?}
-        I -->|"Yahoo"| J["yahooFinance.chart()"]
-        I -->|"Fuel/Diamond"| K["Build from cache + synthetic"]
-        J --> L["Store in chart cache"]
-        K --> L
-        L --> H
+    Browser["Browser (React)"] -->|every 60 seconds| API["Express server"]
+    API --> Memory["Prices in memory"]
+    Memory -->|"Yahoo: about 1 minute, web pages: 5 minutes, news: 10 minutes"| Sources
+    subgraph Sources
+        BB["BankBazaar: gold, silver"]
+        PP["ParkPlus: Chennai petrol, diesel"]
+        KG["KeralaGold: diamond"]
+        TE["TradingEconomics: oil, coal, copper, steel, platinum, palladium"]
+        MF["AMFI and mfapi.in: mutual funds"]
+        RB["RBI: repo rate, Indian bond yields"]
+        IM["IMF: GDP, growth, inflation, gold of central banks"]
+        YF["Yahoo Finance: stocks, indices, currencies, crypto, history"]
+        NW["News feeds of 12 publishers and 10 official offices"]
     end
 ```
 
-| Cache       | TTL            | Storage              | Key                     |
-| ----------- | -------------- | -------------------- | ----------------------- |
-| Market Data | **5 minutes**  | In-memory object     | Single key (all assets) |
-| Chart Data  | **30 minutes** | In-memory Map        | `${assetId}-${range}`   |
-| Watchlist   | Permanent      | Browser localStorage | `marketpulse-watchlist` |
+There is no database and no API key.
 
----
+## Files
 
-## Chart System
+| File | Job |
+| --- | --- |
+| `server/index.js` | Starts and stops the server |
+| `server/app.js` | API addresses, security headers, static files |
+| `api/index.js`, `vercel.json` | The same server for Vercel, and its settings. The security headers are in both places, and a test compares them |
+| `.github/workflows/` | `ci.yml`: checks for each change. `live-check.yml`: tests the real website every morning. `release.yml`: makes a GitHub release from a version tag |
+| `scripts/check-security.js` | Simple attacks on your own running server |
+| `src/components/ErrorBoundary.tsx` | A message instead of a white page. Loads the page again once when a new version has replaced the files |
+| `server/companynews.js` | News, results and coming dates of the companies in My Stocks: which headline is about which company, and what is important |
+| `server/market.js` | Collects prices and keeps the last good ones |
+| `server/charts.js` | Price history |
+| `server/nifty100.js` | The Nifty 100 companies and their sectors. Made by `npm run update:nifty100` from the official NSE list, together with `server/nse-sectors.js` (the NSE sector of about 750 companies, for the pie chart on My Stocks). Run it again after NSE changes the list (about March and September) |
+| `server/funds.js` | Mutual funds: prices, search and comparison |
+| `server/holdings.js` | What each mutual fund owns, for Fund Overlap. Asked only when somebody opens the page, and kept for 12 hours |
+| `server/topfunds.js` | The biggest funds of each type. Made by `npm run update:funds` from AMFI's official sizes. Run it again every three months |
+| `server/economy.js` | Repo rate and bond yields (asked every 15 minutes), central bank gold (every 6 hours), GDP (every 12 hours) |
+| `server/bonds.js` | The five Indian bond ETFs on the Bonds page. Kept by hand |
+| `server/us.js` | The S&P 100 companies, 31 other companies (chips, storage, Anthropic and space) and 65 US funds, with sector and explanation. Kept by hand. S&P announces changes in March, June, September and December |
+| `server/stocks.js` | Search and prices for any Indian or US company the user adds |
+| `server/news.js` | List of news feeds. Joins the same story of several publishers, cuts long headlines, and leaves the formalities of the offices out |
+| `server/currencies.js` | The currency of each country |
+| `server/compress.js` | Sends answers and scripts packed with gzip |
+| `server/alerts.js` | Rules for the important news of the bell |
+| `server/sources.js` | Everything that talks to other websites |
+| `server/lib.js` | Page reading and chart maths (tested) |
+| `server/assets.js` | Yahoo symbols |
+| `src/lib/market.ts` | The list of assets, and how prices are shown |
+| `src/lib/sectors.ts` | Sector names and explanations |
+| `src/lib/funds.ts` | Fund types and explanations |
+| `src/lib/tax.ts` | Take-home pay after tax, for 18 countries |
+| `src/lib/check.ts` | Questions, points and advice of the Money Health Check |
+| `src/lib/loans.ts` | Loan maths: order, end date and interest |
+| `src/lib/wealth.ts` | My Total Wealth: value of gold, deposits and the rest, minus loans |
+| `src/lib/goals.ts` | Goal Planner: monthly amount, share part by years, types of fund |
+| `src/data/goals.json` | Returns of monthly investing since April 2006, written by `npm run update:goals`. Run it again once a year |
+| `src/lib/overlap.ts` | Common companies and sectors of funds |
+| `src/lib/sheet.ts` | Reads CSV and Excel files inside the browser, without a package |
+| `src/lib/region.ts` | Where the user lives: first cards, money and time. A new country needs one line here, a market in `hours.ts` and tax rules in `tax.ts` |
+| `src/lib/falls.ts` | My warnings: limits for falls, and since when a stock is below them |
+| `src/lib/mynews.ts` | News about my stocks, and which of it goes to the bell |
+| `src/lib/calculators.ts` | Maths of the calculators. The Indian tax on share profits is here: check it after every Budget (February) |
+| `src/assets/fonts` | Our own copies of Inter and JetBrains Mono (Open Font License) |
+| `src/lib/broker.ts` | Finds the holdings in a file of Zerodha, Groww or another broker |
+| `src/data/isin.json` | Official number (ISIN) of each share, ETF and fund, written by `npm run update:isin` from the NSE and AMFI lists. Run it again every three months. Loaded only when a file is imported |
+| `src/lib/backup.ts` | The file with a copy of everything the user typed |
+| `src/lib/offer.ts` | Compares a job offer in another country with the salary in India |
+| `src/lib/salary.ts` | Buying power (PPP) and exchange rates |
+| `src/lib/portfolio.ts` | Sector of each share and fund, for the ring on My Stocks |
+| `src/data/taxes.json` | Main tax rates of each country, written by `npm run update:taxes` |
+| `src/lib/economy.ts` | Map colours and steps, savings rates, RBI meeting dates, bond maths |
+| `src/data/world.json` | Shapes of the countries (Natural Earth, public domain, the edition with India's official borders) |
+| `src/lib/states.ts` | Maps, colours and explanations of India & States |
+| `src/data/states.json` | Shapes and official numbers of the Indian states (see "Numbers of the states") |
+| `src/components/ShapeMap.tsx` | Draws the world map and the India map |
+| `src/lib/hours.ts` | Market hours and US holidays (NYSE list until 2029) |
+| `src/lib/stocks.ts` | Profit and loss of the user's own stocks |
+| `src/hooks/useHoldings.ts` | Saves the user's own stocks in the browser (never sent to the server) |
+| `src/lib/learn.ts` | Beginner texts and the explanation of each asset |
+| `src/lib/nav.ts` | The menu |
+| `src/hooks/useMarketData.ts` | Asks the server for prices |
+| `src/pages/Index.tsx` | The main page |
 
-### Yahoo Finance Assets
+## API
 
-Chart data is fetched directly from Yahoo Finance using `yahooFinance.chart()`:
+| Address | Answer |
+| --- | --- |
+| `GET /api/market-data` | `{ updatedAt, refreshing, assets }` |
+| `GET /api/market-data/refresh` | The same, but asks for new prices. At most once every 30 seconds for all users together |
+| `GET /api/chart-data/:id?range=1M` | `{ points, growth, isFull, low, high, note }`. Ranges: 1D, 1W, 1M, 3M, 1Y, 2Y, 3Y, 5Y. `isFull` is false when the price history is shorter than the range |
+| `GET /api/returns/:id` | `{ returns }`: growth in % for each range, or null when there is no price that old |
+| `GET /api/funds` | `{ refreshing, expected, funds }`: the listed mutual funds |
+| `GET /api/funds/search?q=parag` | `{ items, similar }` from all open mutual funds |
+| `GET /api/funds/chart?codes=122639,118955&range=3Y` | Growth of 1 to 3 funds. Ranges: 1M, 3M, 6M, 1Y, 3Y, 5Y |
+| `GET /api/funds/holdings?codes=122639,118955` | `{ funds: [{ code, name, holdings: { month, source, hedged, shares } }] }` for 1 to 3 funds. `holdings` is null when the list is not available |
+| `GET /api/stocks/search?q=natco` | `{ items: [{ id, symbol, name, exchange }], similar }`. `similar` means there was no exact match |
+| `GET /api/stocks/search?q=shopify&market=US` | The same for US companies and funds on NYSE, Nasdaq and Cboe |
+| `GET /api/stocks?symbols=KTKBANK.NS,SHOP.US` | `{ refreshing, assets }` for up to 100 added companies |
+| `GET /api/stocks/news?symbols=infy,KTKBANK.NS` | `{ refreshing, items, dates, results }` for up to 100 companies. Nothing about how many shares somebody has is ever sent |
+| `GET /api/economy` | `{ refreshing, checkedAt, india, us }`: RBI rates and bond yields |
+| `GET /api/world` | `{ refreshing, year, hasGold, world, countries }`: numbers for each country, by 3-letter code |
+| `GET /api/salary` | `{ refreshing, year, ratesAt, countries: { IND: { currency, ppp, rate } } }`: buying power from the IMF, live exchange rates from Yahoo |
+| `GET /api/news` | `{ refreshing, items: [{ title, link, source, time, topics, summary?, also?, official?, isDay? }] }` |
+| `GET /api/alerts` | `{ refreshing, alerts: [{ id, kind, title, source, time, link or assetId or page }] }`: important news of the last 48 hours |
+| `GET /api/health` | `{ ok: true }`. Never calls other websites |
 
-- Provides genuine historical OHLCV data
-- Supports all timeframes: 1D (5-min candles) to 5Y (daily candles)
-- Gold/Silver charts: USD data converted to INR/gram using live exchange rate
-- 22K Gold: Charts scaled by 22K/24K price ratio (~0.953)
+Other websites cannot read this API from a browser (no CORS).
 
-### Fuel Charts (Petrol & Diesel)
+## Rules for prices
 
-Since no financial API provides Indian fuel price history, charts use a **hybrid approach**:
+1. If a source fails, keep the last good price. After 15 minutes it is marked **Old price**. After 24 hours it is removed.
+2. If there is no price, show **Unavailable**. Never use a typed-in number.
+3. All users share one update, so many visitors do not mean many requests to the sources.
+4. The BankBazaar page sets 24K gold to "22K plus 5%". That is not correct by purity, so the app uses 22K × 24 / 22.
+5. Yahoo prices for Indian shares are about 15 minutes late.
+6. If the TradingEconomics page fails, oil, copper, platinum and palladium use the same futures contract on Yahoo.
 
-1. **Real data (1D–1W)**: ParkPlus 10-day daily history (date + price pairs stored in cache)
-2. **Synthetic backfill (1M–5Y)**: Generated weekly price points using the 52-week high/low range
-   - Starts from the midpoint of 52W range
-   - Trends toward the first real data point using `Math.pow(progress, 0.6)` curve
-   - Adds ±0.3% sinusoidal variation for realistic appearance
+7. Search and added companies may ask Yahoo at most 60 times per minute for all users together. After that, saved answers are used or a "try again" message is shown.
+8. US prices are in dollars, from normal trading hours only. My Stocks changes them to rupees at today's dollar rate. If the dollar rate is missing, US shares are left out of the total.
+9. Samsung is not on a US exchange, so its price comes from Korea in won. Its size is changed to dollars, so the sort by size is correct.
+10. Yahoo's P/E for funds is often wrong, so funds show their yearly fee instead.
 
-### Diamond Charts
+11. Fund prices come from AMFI's daily file. The returns on the cards come from AMFI's file of old prices (7 requests a day, one at a time) and the charts from mfapi.in, a free copy of the AMFI prices with one slow request per fund. When one of them fails, the other fills in. If AMFI fails, the listed funds still work with the newest price from mfapi.in.
+12. Only the Growth option of open funds is used. The IDCW option pays money out, so its price falls and would look like a loss. ETFs and closed funds are left out.
 
-Synthetic chart data generated from the 52-week price range (₹67,000 — ₹1,12,000):
+13. GDP is the IMF's estimate for the full year (World Economic Outlook, new in April and October). From January to March the last year is shown, because the number for the new year is only a guess. There is no live GDP anywhere.
+14. Gold of central banks comes from the IMF (International Liquidity), changed from ounces to tonnes. Most countries report each month, some months late. "Last month" is empty when a report is more than 3 months older than the newest one.
+15. If the RBI page fails, only the repo rate is taken from TradingEconomics. The bond yields keep their own date.
+16. The shares inside a fund come from Capital Friends (CC BY 4.0, the credit on the page must stay), which reads the monthly files of the fund houses. The page shows the month and links to the original file. On 29 December 2026 we compared it with the original files of six funds and with a second collection: the weights were the same.
+17. The Goal Planner uses real results, not guesses: UTI Nifty 50 Index Fund and HDFC Liquid Fund, for every start month since April 2006. For goals above 10 years it uses the 10-year results, because longer periods are too few. HDFC changed the unit of its fund in August 2015 (price times 100), and the script corrects this.
+18. Only an adviser registered with SEBI may tell people which fund to buy. So the app shows types of fund, and the biggest ones by AMFI's official size as examples.
+19. Company messages, board meetings and dividends come from the official RSS feeds of NSE. The feed of messages holds only one day, so older ones are remembered for 14 days while the server runs. After a restart that memory is empty.
+20. Profits come from Yahoo. A quarter is compared only with the same quarter of the year before. When a number is missing, the page says "not known".
+21. Google News is not used, because its robots.txt does not allow programs to read the search.
+22. Finished answers may be shared by Vercel for 20 seconds to 1 hour (`Vercel-CDN-Cache-Control`). Answers that are still loading, `/api/stocks` and `/api/stocks/news` are never shared. On Vercel each running copy has its own memory.
+23. Official news comes only from feeds that the offices offer for programs. RBI sends Indian time without saying so, and SEBI writes dates in its own way: see `timeOf`. PIB (only Hindi, no dates), UN News and EIA (robots.txt forbids it) and IMF (refuses programs) are not used.
+24. Headlines are only made shorter, never written again. The short text comes from the feed of the source.
 
-- Daily points with sine/cosine variation for organic feel
-- Trends upward toward current price
-- Supports all timeframes
+### Update by hand (in `src/lib/economy.ts`, if no other file is named)
 
----
+| What | When |
+| --- | --- |
+| `src/lib/tax.ts` | When a country starts a new tax year (January, April or July). After the end date the page says that the rules may be old |
+| `npm run update:taxes` | Once or twice a year. Then read the list that it prints |
+| `SAVINGS` (government savings rates) | Every 3 months. After the end date the page says that the rates may have changed |
+| `MEETINGS` (next RBI decision) | When RBI publishes the dates of the new year. Old dates disappear by themselves |
+| `REPO_CHANGES` (in `server/bonds.js`) | After a change, to show its month. The rate itself is always live, and the bell tells about a change by itself |
 
-## Frontend Components
+## Numbers of the states
 
-### Main Layout
+`src/data/states.json` is made from official tables. They come out once a year, so there is no live source.
 
-| Component        | File                 | Purpose                                                                                         |
-| ---------------- | -------------------- | ----------------------------------------------------------------------------------------------- |
-| `Header`         | `Header.tsx`         | Live clock, date, "Updated" timestamp, refresh button                                           |
-| `MarketTicker`   | `MarketTicker.tsx`   | Scrolling top bar with all asset prices                                                         |
-| `DesktopSidebar` | `DesktopSidebar.tsx` | Navigation: Dashboard, Commodities, Indian Indices, Global Indices, Currencies, Fuel, Watchlist |
-| `BottomNav`      | `BottomNav.tsx`      | Mobile bottom navigation                                                                        |
+| Number | Table | New |
+| --- | --- | --- |
+| `gdp`, `income` | RBI Handbook of Statistics on Indian States, tables 21 and 19 (web pages of December 2025). A state keeps its own newest year | December |
+| `debt` | RBI State Finances, statement 20, column 2025 (RE) | January |
+| `people` | National Commission on Population, table 21, 1 March 2026 | After the census |
+| `literacy` | PLFS 2023-24, age 7 and older. Taken from public copies of the table that agree with each other, because the report itself could not be downloaded | Yearly |
+| `factories`, `output`, `top`, `industries` | Annual Survey of Industries 2023-24, statements 7A, 18 and 19 | September |
+| `software` | Lok Sabha answer of 26 March 2025 (PIB 2115413), exports of STPI companies, without SEZ | When asked |
+| shapes | DataMeet India, `States/Admin2.shp`, CC BY 4.0, made simpler | |
 
-### Data Display
+The tests check that the states add up to the total of India. RBI's newer PDF tables (November 2026) are behind a page that asks if you are human, so copy those by hand.
 
-| Component      | File               | Purpose                                                 |
-| -------------- | ------------------ | ------------------------------------------------------- |
-| `AssetCard`    | `AssetCard.tsx`    | Price card with sparkline, change %, day/52W range bars |
-| `AssetTable`   | `AssetTable.tsx`   | Table view with sortable columns                        |
-| `MainChart`    | `MainChart.tsx`    | Full interactive chart with range selector (1D–5Y)      |
-| `PriceChart`   | `PriceChart.tsx`   | Recharts area chart with gradient fill                  |
-| `Sparkline`    | `Sparkline.tsx`    | Mini SVG sparkline on each card                         |
-| `SearchFilter` | `SearchFilter.tsx` | Asset search bar                                        |
+## Rules for profit and loss
 
-### Feature Components
+- Growth is counted from the last price on or before the start day, to the newest price. Dividends and taxes are not counted.
+- "1D" is the change since the last close.
+- If a company or fund is younger than the range, the button shows "–" and the chart says from which day the prices start.
+- When funds are compared, every line starts at 0% on the same day. The youngest fund decides that day.
+- "A year" means yearly growth with interest on interest (CAGR).
 
-| Component          | File                   | Purpose                                       |
-| ------------------ | ---------------------- | --------------------------------------------- |
-| `WatchlistPanel`   | `WatchlistPanel.tsx`   | Favorite assets with alerts (localStorage)    |
-| `GoldCalculator`   | `GoldCalculator.tsx`   | Calculate gold price for custom weight/purity |
-| `CurrenciesTab`    | `CurrenciesTab.tsx`    | Currency pairs with country flags             |
-| `GlobalIndicesTab` | `GlobalIndicesTab.tsx` | World indices with country flags              |
+## Rules for charts
 
-### Custom Hooks
+| Asset | History |
+| --- | --- |
+| Gold, silver | Real daily prices from BankBazaar (about 180 days). Older dates are an **estimate**: world price × dollar rate, scaled to meet the real prices |
+| Petrol, diesel | Real daily Chennai prices from ParkPlus (about 180 days) |
+| Ruble, yuan | Calculated from two dollar rates |
+| Diamond, coal, steel, Nifty Midcap 100, Nifty Small Cap | No reliable free history, so no chart |
+| Everything else | Yahoo Finance |
 
-| Hook            | File               | Purpose                                                         |
-| --------------- | ------------------ | --------------------------------------------------------------- |
-| `useMarketData` | `useMarketData.ts` | Fetches & polls market data every 60s, manages flash animations |
-| `useWatchlist`  | `useWatchlist.ts`  | Watchlist state persisted in localStorage                       |
-| `use-mobile`    | `use-mobile.tsx`   | Responsive breakpoint detection                                 |
-| `use-toast`     | `use-toast.ts`     | Toast notification management                                   |
+GIFT Nifty was removed because there is no free source for it.
 
----
+## When a source changes its page
 
-## How to Run
-
-### Prerequisites
-
-- **Node.js** ≥ 18
-- **npm** ≥ 9
-
-### Quick Start
-
-```bash
-# 1. Clone and install dependencies
-cd market-pulse
-npm install
-
-# 2. Start both frontend and backend
-npm run dev:full
-```
-
-This runs:
-
-- **Backend**: `node server/index.js` → `http://localhost:3001`
-- **Frontend**: `vite` → `http://localhost:8080`
-
-### Alternative (manual)
-
-```bash
-# Terminal 1 — Backend
-node server/index.js
-
-# Terminal 2 — Frontend
-npx vite --port 8080
-```
-
-### Available Scripts
-
-| Script     | Command            | Description                           |
-| ---------- | ------------------ | ------------------------------------- |
-| `dev`      | `npm run dev`      | Frontend only (Vite dev server)       |
-| `dev:full` | `npm run dev:full` | Frontend + Backend (via concurrently) |
-| `build`    | `npm run build`    | Production build                      |
-| `test`     | `npm run test`     | Run unit tests (Vitest)               |
-| `lint`     | `npm run lint`     | ESLint check                          |
-
----
-
-## Project Structure
-
-```
-market-pulse/
-├── server/
-│   └── index.js              # Express backend (~1090 lines)
-│                              #   ├── Yahoo Finance integration
-│                              #   ├── BankBazaar scraper (Gold/Silver)
-│                              #   ├── ParkPlus scraper (Fuel)
-│                              #   ├── MyPetrolPrice scraper (52W)
-│                              #   ├── KeralaGold scraper (Diamond)
-│                              #   ├── TradingEconomics scraper (6 commodities)
-│                              #   ├── Chart data handlers
-│                              #   └── In-memory caching
-├── src/
-│   ├── App.tsx                # Root component with routing
-│   ├── main.tsx               # Entry point
-│   ├── pages/
-│   │   ├── Index.tsx          # Main dashboard page (all tabs)
-│   │   └── NotFound.tsx       # 404 page
-│   ├── components/
-│   │   ├── Header.tsx         # Top header with clock
-│   │   ├── MarketTicker.tsx   # Scrolling price ticker
-│   │   ├── DesktopSidebar.tsx # Left navigation
-│   │   ├── AssetCard.tsx      # Individual asset card
-│   │   ├── AssetTable.tsx     # Table view
-│   │   ├── MainChart.tsx      # Interactive chart
-│   │   ├── PriceChart.tsx     # Recharts chart
-│   │   ├── Sparkline.tsx      # Mini sparkline SVG
-│   │   ├── WatchlistPanel.tsx # Watchlist management
-│   │   ├── GoldCalculator.tsx # Gold weight calculator
-│   │   ├── CurrenciesTab.tsx  # Currency pairs view
-│   │   ├── GlobalIndicesTab.tsx # World indices view
-│   │   └── ui/               # shadcn/ui primitives (49 components)
-│   ├── hooks/
-│   │   ├── useMarketData.ts   # Market data polling hook
-│   │   ├── useWatchlist.ts    # Watchlist persistence
-│   │   ├── use-mobile.tsx     # Responsive detection
-│   │   └── use-toast.ts       # Toast notifications
-│   └── lib/
-│       └── utils.ts           # Utility functions
-├── docs/
-│   └── README.md              # This documentation
-├── package.json               # Dependencies & scripts
-├── vite.config.ts             # Vite configuration
-├── tailwind.config.ts         # TailwindCSS theme
-├── tsconfig.json              # TypeScript configuration
-└── index.html                 # HTML entry point
-```
-
----
-
-## Summary
-
-MarketPulse combines **web scraping** (BankBazaar, ParkPlus, MyPetrolPrice, KeralaGold) with the **Yahoo Finance API** to deliver a unified real-time view of 40+ financial assets. The scraping approach is necessary for Indian-specific data (Tamil Nadu gold/silver prices, Chennai fuel prices, diamond rates) that isn't available through standard financial APIs.
-
-The system is designed for **reliability** with:
-
-- Multiple fallback sources (ParkPlus → MyPetrolPrice for fuel)
-- In-memory caching to minimize external requests
-- Rate-limited batching for Yahoo Finance
-- Sequential fetching for rate-sensitive scrapers
-- Synthetic chart data generation when historical data isn't available
-- Native `https` + Cheerio scraping for TradingEconomics commodities
-
----
-
-## 📸 Application Screenshots
-
-### Dashboard — Commodities Overview
-
-![Dashboard showing all commodities with real-time prices from TradingEconomics](images/dashboard-commodities.png)
-
-### Chart Detail — Gold 22K Weekly View
-
-![Gold 22K detailed chart with 1W timeframe, indices and fuel prices](images/chart-detail.png)
-
-### Currencies — All 12 INR Pairs
-
-![Currencies tab showing 12 INR pairs with day and 52-week ranges](images/currencies.png)
+The server log shows a line such as `❌ BankBazaar gold: gold prices not found on page`. Fix the matching `parse...` function in `server/lib.js` and add a test.

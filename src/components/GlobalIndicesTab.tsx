@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { TrendingUp, TrendingDown, ArrowUpDown } from "lucide-react";
-import { Asset } from "@/hooks/useMarketData";
+import { ArrowUpDown } from "lucide-react";
+import { Asset, compareNullable, flashClass, formatNumber, formatPercent, isUp } from "@/lib/market";
+import { Flag } from "@/components/Flag";
 import { Card } from "@/components/ui/card";
-import { Sparkline } from "@/components/Sparkline";
 
 interface GlobalIndicesTabProps {
   assets: Asset[];
@@ -21,9 +21,8 @@ export const GlobalIndicesTab = ({ assets, onSelect }: GlobalIndicesTabProps) =>
   };
 
   const sorted = [...assets].sort((a, b) => {
-    const dir = sortAsc ? 1 : -1;
-    if (sortKey === "name") return a.name.localeCompare(b.name) * dir;
-    return (a[sortKey] - b[sortKey]) * dir;
+    if (sortKey === "name") return a.name.localeCompare(b.name) * (sortAsc ? 1 : -1);
+    return compareNullable(a[sortKey], b[sortKey], sortAsc);
   });
 
   const SortHeader = ({ label, field, className = "" }: { label: string; field: SortKey; className?: string }) => (
@@ -55,45 +54,45 @@ export const GlobalIndicesTab = ({ assets, onSelect }: GlobalIndicesTabProps) =>
           </thead>
           <tbody>
             {sorted.map((asset) => {
-              const isPositive = asset.changePercent >= 0;
+              const isPositive = isUp(asset);
               return (
                 <tr
                   key={asset.id}
                   onClick={() => onSelect?.(asset)}
-                  className={`border-b border-border/30 cursor-pointer hover:bg-muted/20 transition-colors ${
-                    asset.flashDirection === "up" ? "flash-positive" : asset.flashDirection === "down" ? "flash-negative" : ""
-                  }`}
+                  className={`border-b border-border/30 cursor-pointer hover:bg-muted/20 transition-colors ${flashClass(asset)}`}
                 >
                   <td className="px-4 py-4">
                     <div className="flex items-center gap-3">
-                      <span className="text-xl">{asset.flag}</span>
+                      <Flag code={asset.flag} />
                       <div>
                         <p className="font-semibold text-sm text-foreground">{asset.name}</p>
-                        <p className="text-[10px] text-muted-foreground">
-                          {new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}, {new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
+                        <p className="text-[11px] text-muted-foreground">
+                          {asset.asOf
+                            ? `${asset.status === "stale" ? "Old price, " : ""}${new Date(asset.asOf).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}`
+                            : asset.status === "loading" ? "Loading" : "Unavailable"}
                         </p>
                       </div>
                     </div>
                   </td>
                   <td className="px-4 py-4 font-mono font-semibold text-sm text-foreground whitespace-nowrap">
-                    {asset.price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                    {formatNumber(asset.price)}
                   </td>
                   <td className="px-4 py-4">
                     <span className={`font-mono text-sm font-semibold ${isPositive ? "text-positive" : "text-negative"}`}>
-                      {isPositive ? "+" : ""}{asset.change.toFixed(2)} ({isPositive ? "+" : ""}{asset.changePercent.toFixed(2)}%)
+                      {asset.change === null ? "—" : `${asset.change > 0 ? "+" : ""}${asset.change.toFixed(2)} (${formatPercent(asset.changePercent)})`}
                     </span>
                   </td>
                   <td className="px-4 py-4 font-mono text-sm text-muted-foreground whitespace-nowrap">
-                    {asset.high24h.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                    {formatNumber(asset.high24h)}
                   </td>
                   <td className="px-4 py-4 font-mono text-sm text-muted-foreground whitespace-nowrap">
-                    {asset.low24h.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                    {formatNumber(asset.low24h)}
                   </td>
                   <td className="px-4 py-4 font-mono text-sm text-muted-foreground whitespace-nowrap">
-                    {asset.open?.toLocaleString("en-IN", { maximumFractionDigits: 2 }) ?? "-"}
+                    {formatNumber(asset.open)}
                   </td>
                   <td className="px-4 py-4 font-mono text-sm text-muted-foreground whitespace-nowrap">
-                    {asset.prevClose?.toLocaleString("en-IN", { maximumFractionDigits: 2 }) ?? "-"}
+                    {formatNumber(asset.prevClose)}
                   </td>
                 </tr>
               );

@@ -1,156 +1,113 @@
-import axios from 'axios';
+// Checks a running MarketPulse server.
+// Usage: node scripts/verify-deployment.js [url]     (default http://localhost:3055)
+const BASE = (process.argv[2] || 'http://localhost:3055').replace(/\/$/, '');
+const EXPECTED_ASSETS = 347;
+let failed = false;
 
-const args = process.argv.slice(2);
-const BASE_URL = args[0] || 'http://localhost:8080';
-const COLORS = {
-  reset: '\x1b[0m',
-  green: '\x1b[32m',
-  red: '\x1b[31m',
-  yellow: '\x1b[33m',
-  cyan: '\x1b[36m',
-  bold: '\x1b[1m'
-};
+const ok = (msg) => console.log(`✅ ${msg}`);
+const warn = (msg) => console.log(`⚠️  ${msg}`);
+const fail = (msg) => { failed = true; console.log(`❌ ${msg}`); };
+// 90 seconds, because a sleeping Render service needs time to wake up.
+const get = (path) => fetch(BASE + path, { signal: AbortSignal.timeout(90_000) });
 
-const log = (msg, color = COLORS.reset) => console.log(`${color}${msg}${COLORS.reset}`);
-const success = (msg) => log(`✅ ${msg}`, COLORS.green);
-const fail = (msg) => log(`❌ ${msg}`, COLORS.red);
-const info = (msg) => log(`ℹ️  ${msg}`, COLORS.cyan);
-const warn = (msg) => log(`⚠️  ${msg}`, COLORS.yellow);
-
-async function verifyDeployment() {
-  log(`\n🔍 Starting Deployment Verification for ${BASE_URL}...\n`, COLORS.bold);
-  let hasErrors = false;
-
-  // 1. Check Root (Health/Static Files)
-  try {
-    const res = await axios.get(BASE_URL);
-    if (res.status === 200 && res.data.includes('<title>')) {
-      success('Root URL (Dashboard) is reachable and serving HTML');
-    } else {
-      fail(`Root URL returned status ${res.status}`);
-      hasErrors = true;
-    }
-  } catch (e) {
-    fail(`Failed to reach Root URL: ${e.message}`);
-    hasErrors = true;
-  }
-
-  // 2. Check Market Data API
-  let assets = [];
-  try {
-    const apiBase = BASE_URL.includes('8080') ? 'http://localhost:3001' : BASE_URL;
-    const res = await axios.get(`${apiBase}/api/market-data`);
-    if (res.status === 200 && typeof res.data === 'object') {
-      // API returns an object map { "xau": {...}, ... }, convert to array for verification
-      assets = Object.entries(res.data).map(([key, val]) => ({ ...val, id: key, symbol: key.toUpperCase() }));
-      success(`Market Data API is reachable (${assets.length} assets found)`);
-      
-      // Verify Categories
-      const categories = [...new Set(assets.map(a => a.category))];
-      info(`Categories found: ${categories.join(', ')}`);
-      // info(`Asset IDs: ${assets.map(a => a.id).join(', ')}`);
-
-      // Verify Every Asset Box
-      let missingDataCount = 0;
-      assets.forEach(asset => {
-        const isPriceValid = typeof asset.price === 'number' && !isNaN(asset.price);
-        const has52Week = asset.week52High !== null && asset.week52Low !== null;
-        
-        // Detailed check for "real-time" aspects (non-zero price)
-        if (!isPriceValid || asset.price === 0) {
-          fail(`Asset [${asset.symbol}] ${asset.name}: Invalid Price (${asset.price})`);
-          missingDataCount++;
-        }
-
-        // Check 52-Week Data
-        if (!has52Week) {
-          // Some assets might legitimately lack 52w data, but we flag it if expected
-          warn(`Asset [${asset.symbol}] ${asset.name}: Missing 52-Week Data`);
-        }
-      });
-
-      if (missingDataCount === 0) {
-        success('All assets have valid real-time price data');
-      } else {
-        hasErrors = true;
-      }
-
-    } else {
-      fail('Market Data API returned invalid format (expected object)');
-      hasErrors = true;
-    }
-  } catch (e) {
-    fail(`Failed to fetch Market Data: ${e.message}`);
-    hasErrors = true;
-    return; // Cannot proceed without assets
-  }
-
-  // 3. Test Graph/Chart Data (5 Years) for Representative Assets
-  // We'll pick one from each major category to test
-  const testAssets = [
-    { id: 'xau', name: 'Gold (24K)' },      // Commodities
-    { id: 'nifty50', name: 'Nifty 50' },    // Indices
-    { id: 'usd-inr', name: 'USD/INR' },     // Currencies
-    { id: 'petrol', name: 'Petrol (Chennai)' } // Fuel
-  ];
-
-  log('\n📈 Verifying 5-Year Chart Data...', COLORS.bold);
-
-  for (const item of testAssets) {
-    // Find asset ID in the fetched list (some ids might differ slightly, verify first)
-    // The API uses specific IDs for chart data. Based on earlier logs: xau, nifty, etc.
-    // We'll assume the IDs are correct or look them up.
-    
-    // Actually, let's try to look up the ID from our assets list if possible, 
-    // but the chart API IDs usually match the asset IDs.
-    const assetExists = assets.find(a => a.id === item.id);
-    if (!assetExists) {
-        warn(`Skipping chart check for ${item.name} (Asset ID '${item.id}' not found in list)`);
-        continue;
-    }
-
-    try {
-      const apiBase = BASE_URL.includes('8080') ? 'http://localhost:3001' : BASE_URL;
-      const url = `${apiBase}/api/chart-data/${item.id}?range=5Y`;
-      const start = Date.now();
-      const res = await axios.get(url);
-      const duration = Date.now() - start;
-
-      if (res.status === 200 && res.data.points && Array.isArray(res.data.points)) {
-        const points = res.data.points;
-        if (points.length > 0) {
-          success(`${item.name} 5Y Chart: ${points.length} points fetched in ${duration}ms`);
-          
-          // Verify data integrity of points
-          const validPoints = points.every(p => p.time && typeof p.price === 'number');
-          if (!validPoints) {
-             fail(`${item.name} 5Y Chart: Contains invalid data points`);
-             hasErrors = true;
-          }
-        } else {
-          warn(`${item.name} 5Y Chart: API returned 0 points (Empty)`);
-        }
-      } else {
-        fail(`${item.name} 5Y Chart: Invalid response structure`);
-        hasErrors = true;
-      }
-    } catch (e) {
-      fail(`${item.name} 5Y Chart: Request Failed - ${e.message}`);
-      if (e.response) {
-        console.log(`   Status: ${e.response.status}, Data:`, e.response.data);
-      }
-      hasErrors = true;
-    }
-  }
-
-  log('\n────────────────────────────────────────', COLORS.bold);
-  if (hasErrors) {
-    log('⚠️  Verification Completed with ERRORS. Please review above.', COLORS.yellow);
-    process.exit(1);
-  } else {
-    success('🎉 Verification SUCCESSFUL! All systems GO.');
-    process.exit(0);
-  }
+async function check(name, fn) {
+  try { await fn(); } catch (err) { fail(`${name}: ${err.message}`); }
 }
 
-verifyDeployment();
+console.log(`\nChecking ${BASE}\n`);
+
+await check('Dashboard', async () => {
+  const res = await get('/');
+  const html = await res.text();
+  if (res.ok && html.includes('<title>')) ok('Dashboard page opens');
+  else fail(`Dashboard returned HTTP ${res.status}`);
+});
+
+await check('Prices', async () => {
+  let data;
+  for (let i = 0; i < 15; i++) {
+    const res = await get('/api/market-data');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    data = await res.json();
+    if (!data.refreshing) break;
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+  const assets = Object.entries(data.assets);
+  const bad = assets.filter(([, a]) => !(a.price > 0)).map(([id]) => id);
+  const old = assets.filter(([, a]) => a.stale).map(([id]) => id);
+  if (!assets.length) fail('No prices at all');
+  else if (assets.length < EXPECTED_ASSETS) warn(`${assets.length} of ${EXPECTED_ASSETS} prices loaded`);
+  else ok(`All ${assets.length} prices loaded`);
+  if (bad.length) fail(`Wrong price: ${bad.join(', ')}`);
+  if (old.length) warn(`Old price: ${old.join(', ')}`);
+});
+
+await check('Interest rates and bonds', async () => {
+  const { india, us } = await (await get('/api/economy')).json();
+  if (!india) fail('No repo rate');
+  else ok(`Repo rate ${india.repo}% (${india.source}), ${india.bonds.length} Indian bonds`);
+  if (india && !india.bonds.length) warn('No Indian bond yields');
+  if (!us) warn('No US yields');
+});
+
+await check('World economy', async () => {
+  const { year, countries } = await (await get('/api/world')).json();
+  const all = Object.values(countries);
+  const count = (key) => all.filter((c) => c[key] !== undefined).length;
+  if (count('gdp') < 150 || count('gold') < 80) warn(`World: ${count('gdp')} countries with GDP, ${count('gold')} with gold`);
+  else ok(`World ${year}: ${count('gdp')} countries with GDP, ${count('gold')} with gold`);
+});
+
+await check('Salaries', async () => {
+  const { countries, year } = await (await get('/api/salary')).json();
+  const list = Object.values(countries);
+  const live = list.filter((c) => c.rate).length;
+  if (list.length < 150 || live < 120) warn(`Salaries: ${list.length} countries, ${live} with a live exchange rate`);
+  else ok(`Salaries ${year}: ${list.length} countries, ${live} with a live exchange rate`);
+});
+
+await check('News', async () => {
+  const { items } = await (await get('/api/news')).json();
+  const topics = new Set(items.flatMap((i) => i.topics));
+  const sources = new Set(items.map((i) => i.source));
+  if (items.length) ok(`${items.length} news headlines, ${topics.size} topics, ${sources.size} publishers`);
+  else warn('No news right now');
+  if (items.some((i) => !i.link.startsWith('https://'))) fail('News: a link is not https');
+});
+
+await check('Important news', async () => {
+  const { alerts } = await (await get('/api/alerts')).json();
+  ok(`${alerts.length} important news for the bell`);
+  for (const a of alerts) console.log(`     ${a.kind}: ${a.title} (${a.source})`);
+});
+
+await Promise.all(['xau', 'xag', 'platinum', 'nifty50', 'usd-inr', 'rub-inr', 'petrol', 'reliance', 'btc', 'us-aapl', 'us-qqq', 'us-asml', 'samsung', 'krw-inr'].map((id) =>
+  check(`${id} chart`, async () => {
+    const res = await get(`/api/chart-data/${id}?range=1Y`);
+    const data = await res.json();
+    if (!res.ok) fail(`${id} chart: ${data.error}`);
+    else ok(`${id} chart: ${data.points.length} points`);
+  })));
+
+await check('Mutual funds', async () => {
+  let data;
+  for (let i = 0; i < 45; i++) {
+    data = await (await get('/api/funds')).json();
+    if (!data.refreshing) break;
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+  const funds = Object.values(data.funds);
+  const noHistory = funds.filter((f) => !f.isComplete).length;
+  if (funds.length < data.expected || noHistory) warn(`${funds.length} of ${data.expected} funds have a price, ${noHistory} without older prices`);
+  else ok(`All ${funds.length} listed mutual funds loaded`);
+  const res = await get('/api/funds/chart?codes=122639,118955,118989&range=5Y');
+  const chart = await res.json();
+  if (!res.ok) fail(`Fund comparison: ${chart.error}`);
+  else ok(`Fund comparison: ${chart.rows.length} points`);
+  const { items } = await (await get('/api/funds/search?q=parag%20parik%20flexi')).json();
+  if (items.length) ok(`Fund search: ${items[0].name}`);
+  else warn('Fund search found nothing');
+});
+
+console.log(failed ? '\n❌ Some checks failed\n' : '\n✅ Everything important works\n');
+process.exitCode = failed ? 1 : 0;

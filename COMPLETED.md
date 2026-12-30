@@ -1,3 +1,5 @@
+> **Old setup notes.** This file describes an early version of the app. For the current version, see [README.md](README.md).
+
 # Gold Market Pulse - Setup & Initialization
 
 This project has been enhanced with a local proxy server to enable real-time data fetching from Google and Yahoo Finance, bypassing browser CORS restrictions.

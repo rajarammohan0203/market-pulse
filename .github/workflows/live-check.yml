@@ -1,0 +1,30 @@
+# Checks the real website every morning, and when you press "Run workflow". GitHub sends an e-mail when it fails.
+# Needs the variable LIVE_URL (Settings > Secrets and variables > Actions > Variables), for example https://my-app.vercel.app
+name: Live website
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 4 * * *" # 10:00 in India
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    name: Prices and security
+    if: vars.LIVE_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      LIVE_URL: ${{ vars.LIVE_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+      - run: node scripts/verify-deployment.js "$LIVE_URL"
+      - if: always()
+        run: node scripts/check-security.js "$LIVE_URL"
