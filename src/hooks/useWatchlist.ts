@@ -1,4 +1,6 @@
 import { useState, useCallback } from "react";
+import { currentId } from "@/lib/stocks";
+import { readList, saveList } from "@/lib/storage";
 
 export interface PriceAlert {
   id: string;
@@ -11,22 +13,20 @@ export interface PriceAlert {
 }
 
 export function useWatchlist() {
-  const [watchlist, setWatchlist] = useState<Set<string>>(() => {
-    const saved = localStorage.getItem("watchlist");
-    return saved ? new Set(JSON.parse(saved)) : new Set<string>();
-  });
+  const [watchlist, setWatchlist] = useState<Set<string>>(
+    () => new Set(readList<string>("watchlist", (id) => typeof id === "string").map(currentId)),
+  );
 
-  const [alerts, setAlerts] = useState<PriceAlert[]>(() => {
-    const saved = localStorage.getItem("price-alerts");
-    return saved ? JSON.parse(saved) : [];
-  });
+  const [alerts, setAlerts] = useState<PriceAlert[]>(() =>
+    readList<PriceAlert>("price-alerts", (a) => typeof a.assetId === "string" && a.targetPrice > 0)
+      .map((a) => ({ ...a, assetId: currentId(a.assetId) })));
 
   const toggleWatchlist = useCallback((assetId: string) => {
     setWatchlist((prev) => {
       const next = new Set(prev);
       if (next.has(assetId)) next.delete(assetId);
       else next.add(assetId);
-      localStorage.setItem("watchlist", JSON.stringify([...next]));
+      saveList("watchlist", [...next]);
       return next;
     });
   }, []);
@@ -42,7 +42,7 @@ export function useWatchlist() {
     };
     setAlerts((prev) => {
       const next = [...prev, newAlert];
-      localStorage.setItem("price-alerts", JSON.stringify(next));
+      saveList("price-alerts", next);
       return next;
     });
   }, []);
@@ -50,7 +50,7 @@ export function useWatchlist() {
   const removeAlert = useCallback((alertId: string) => {
     setAlerts((prev) => {
       const next = prev.filter((a) => a.id !== alertId);
-      localStorage.setItem("price-alerts", JSON.stringify(next));
+      saveList("price-alerts", next);
       return next;
     });
   }, []);

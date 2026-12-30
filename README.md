@@ -1,354 +1,191 @@
 # MarketPulse 📈
 
-**A real-time financial market dashboard** that tracks **41+ assets** — commodities, Indian & global indices, currencies, and fuel prices — all in a premium dark-themed UI with interactive charts.
+**One free dashboard for your money and the markets, made easy for beginners.** Live prices of shares, gold, funds and currencies, your own stocks with profit and loss, planners for goals and loans, and news from official sources. No login, no ads. Made for India first, and useful for people in the US, Ireland, Germany and the Netherlands.
 
-![React](https://img.shields.io/badge/React-18-61DAFB?logo=react)
-![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript)
-![Vite](https://img.shields.io/badge/Vite-5-646CFF?logo=vite)
-![Express](https://img.shields.io/badge/Express-5-000000?logo=express)
-![TailwindCSS](https://img.shields.io/badge/TailwindCSS-3-06B6D4?logo=tailwindcss)
-![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker)
+![The MarketPulse dashboard with prices, world markets and my stocks](docs/images/dashboard.png)
 
----
+**On this page:** [What it does](#what-it-does) · [How it works](#how-it-works) · [Tech stack](#tech-stack) · [Run it](#run-it) · [Project structure](#project-structure) · [Workflow](#workflow-from-code-to-live-website) · [Security and privacy](#security-and-privacy) · [Limits](#limits)
 
-## ✨ Features
+## What it does
 
-- **41+ Live Assets** — Gold (22K/24K), Silver, Platinum, Palladium, Crude Oil, Coal, Copper, Steel, Diamond, Petrol, Diesel, Nifty 50, Sensex, S&P 500, NASDAQ, 12 currency pairs, and more
-- **Interactive Charts** — 8 timeframes (1D, 1W, 1M, 3M, 1Y, 2Y, 3Y, 5Y) powered by Recharts
-- **Real-Time Price Flashing** — Green/red flash animations on price changes
-- **52-Week Range Bars** — Visual high/low indicators for every asset
-- **Sparkline Mini-Charts** — Trend at a glance on each card
-- **Scrolling Market Ticker** — Live price banner across the top
-- **Watchlist & Alerts** — Favorite assets saved in localStorage
-- **Grid/Table View Toggle** — Switch between card and table layouts
-- **Gold Calculator** — Calculate price for custom weight/purity
-- **Auto-Refresh** — Polls every 60 seconds + manual refresh button
-- **Responsive Design** — Desktop sidebar + mobile bottom navigation
+| Part | Pages | What you can do there |
+| --- | --- | --- |
+| **My money** | Dashboard, My Stocks, Watchlist & Alerts, My Total Wealth, Goal Planner, Money Health Check, Loan Planner | See profit and loss, get a warning when a stock falls, add shares, gold, deposits and loans together, plan a goal, and find out which loan to pay first |
+| **Invest** | Indian Stocks, US Stocks & ETFs, Mutual Funds, Fund Overlap, Bonds & Repo Rate | See the Nifty 100 and S&P 100 by sector, compare funds, and check if two funds own the same companies |
+| **Prices** | Indian Indices, Global Indices, Commodities, Currencies, Crypto, Fuel | Follow 347 prices, with charts from 1 day to 5 years |
+| **Know more** | India & States, World Economy, Salary & Tax, Foreign Job Offer, Market News, Learn, Calculators | Explore maps, compare a salary after tax in 18 countries, read the news, and learn the words of the market |
 
----
+Good to know:
 
-## 🏗️ Architecture
+- **Your own stocks**: search any company in India or the US, or bring in the holdings file of Zerodha or Groww. News, results and dividend dates of your companies are on the same page.
+- **Your country**: choose where you live. Then your own market comes first, and the total of My Stocks is in ₹, $ or €.
+- **Honest numbers**: the app never shows a made-up price. It says **Loading**, **Old price**, **Unavailable** or **est.** (estimate).
+- **All devices**: phone, tablet and computer. On a phone you can add it to the home screen.
 
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│                          Browser (:8080)                            │
-│  ┌──────────┐  ┌──────────┐  ┌───────────┐  ┌──────────────────┐  │
-│  │  Header   │  │  Ticker   │  │  Sidebar   │  │ Asset Cards/Table│  │
-│  └──────────┘  └──────────┘  └───────────┘  └──────────────────┘  │
-│        │              │             │                │              │
-│        └──────────────┴─────────────┴────────────────┘              │
-│                               │                                     │
-│                    useMarketData Hook                               │
-│                   (polls every 60 seconds)                          │
-└────────────────────────────────┬────────────────────────────────────┘
-                                 │  HTTP (fetch)
-                                 ▼
-┌────────────────────────────────────────────────────────────────────┐
-│                     Express API Server (:3001)                     │
-│                                                                    │
-│  GET /api/market-data          GET /api/chart-data/:id?range=1M   │
-│         │                                │                         │
-│    ┌────┴────┐                     ┌─────┴──────┐                  │
-│    │  Cache   │ ◄─── 5-min TTL     │ Chart Cache │ ◄── 30-min TTL │
-│    └────┬────┘                     └─────┬──────┘                  │
-│         │ (on miss)                      │                         │
-│    fetchAllAssets()              Yahoo / Cached+Synthetic           │
-└─────────┬──────────────────────────────────────────────────────────┘
-          │
-          ▼
-┌──────────────────────────────────────────────────────────────────┐
-│                      External Data Sources                       │
-│                                                                  │
-│  ┌──────────────┐  ┌────────────┐  ┌───────────────────────┐    │
-│  │  BankBazaar   │  │  ParkPlus   │  │  Yahoo Finance (API)  │    │
-│  │  Gold/Silver  │  │  Fuel+Hist  │  │  Indices, Currencies  │    │
-│  │  (Cheerio)    │  │  (JSON/RE)  │  │  (yahoo-finance2 npm) │    │
-│  └──────────────┘  └────────────┘  └───────────────────────┘    │
-│                                                                  │
-│  ┌────────────────┐  ┌──────────────┐  ┌─────────────────────┐  │
-│  │  MyPetrolPrice  │  │  KeralaGold   │  │ TradingEconomics    │  │
-│  │  Fuel 52W H/L   │  │  Diamond ₹/ct │  │ Coal,Oil,Cu,Steel   │  │
-│  │  (Cheerio)      │  │  (Cheerio)    │  │ Pt,Pd (https+cheer) │  │
-│  └────────────────┘  └──────────────┘  └─────────────────────┘  │
-└──────────────────────────────────────────────────────────────────┘
+## How it works
+
+The browser shows the pages. A small server collects prices from public websites, keeps them in memory, and gives all visitors the same answer. There is **no database and no API key**.
+
+```mermaid
+flowchart LR
+    subgraph browser["Browser (React)"]
+        pages["25 pages"]
+        saved[("Your stocks, goals and loans: localStorage")]
+        pages <--> saved
+    end
+    subgraph host["Vercel, Render or Docker"]
+        files["Page files"]
+        api["API (Express)"]
+        memory[("Last good prices, in memory")]
+        api <--> memory
+    end
+    subgraph sources["Public sources"]
+        prices["Prices: Yahoo Finance, BankBazaar, TradingEconomics, AMFI, mfapi.in"]
+        official["Official: RBI, SEBI, NSE, IMF, US Federal Reserve, ECB"]
+        news["News feeds of 12 publishers"]
+    end
+    files --> pages
+    pages -->|"asks every 60 seconds"| api
+    api --> prices
+    api --> official
+    api --> news
 ```
 
----
+What happens when you open the app:
 
-## 📡 Data Sources
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant S as Server
+    participant W as Public sources
+    B->>S: Give me the prices
+    alt Prices are about 1 minute old or newer
+        S-->>B: Prices from memory
+    else Prices are older
+        S-->>B: Last good prices at once
+        S->>W: Ask for new prices
+        W-->>S: New prices, checked before use
+        B->>S: Ask again after 2 seconds
+        S-->>B: New prices
+    end
+    Note over B: Profit and loss are worked out here, not on the server
+```
 
-| Source                   | Assets                                              | Method                                               | Fetch Frequency     |
-| ------------------------ | --------------------------------------------------- | ---------------------------------------------------- | ------------------- |
-| **BankBazaar.com**       | Gold 22K/24K, Silver (Tamil Nadu ₹/g)               | HTTP + Cheerio HTML scraping                         | Every 5 min (cache) |
-| **ParkPlus.io**          | Petrol, Diesel (Chennai ₹/L) + 10-day history       | HTTP + JSON extraction from `__NEXT_DATA__`          | Every 5 min         |
-| **MyPetrolPrice.com**    | Fuel 52-week high/low                               | HTTP + Cheerio scraping (sequential)                 | Every 5 min         |
-| **KeralaGold.com**       | Diamond per carat (₹/ct)                            | HTTP + Cheerio scraping                              | Every 5 min         |
-| **TradingEconomics.com** | Coal, Crude Oil, Copper, Steel, Platinum, Palladium | Native `https` + Cheerio HTML scraping               | Every 5 min         |
-| **Yahoo Finance**        | Indices, currencies, Gold/Silver 52W                | `yahoo-finance2` npm API (batched 8/req, 3-5s delay) | Every 5 min         |
+If a source fails, the last good price stays. After 15 minutes it is marked as old, and after 24 hours it is removed.
 
-> **Note:** Platinum & Palladium are displayed in native **USD/oz** from TradingEconomics. Steel is displayed in **CNY/T**. Russian Ruble (RUB/INR) is computed from RUB/USD since RUBINR=X doesn't exist on Yahoo.
+## Tech stack
 
----
+| Part | Tool | Why |
+| --- | --- | --- |
+| Pages | React 18, TypeScript, Vite 5 | Fast pages, and mistakes are found before they go live |
+| Design | Tailwind CSS 3, shadcn/ui, Lucide icons | One look on all pages, for phone and computer |
+| Charts | Recharts, own SVG maps | Price charts, world map and India map |
+| Server | Node.js 22, Express 5, yahoo-finance2 | Only two packages run on the live server |
+| Saved data | Browser `localStorage` | No login and no database |
+| Tests | Vitest, Testing Library, ESLint | More than 260 tests with fake data, so no internet is needed |
+| Hosting | Vercel, Render or Docker | The same code works on all three |
+| Pipeline | GitHub Actions, Dependabot | Checks each change, and suggests updates |
 
-## 🛠️ Tech Stack
+## Run it
 
-| Layer             | Technology                                   |
-| ----------------- | -------------------------------------------- |
-| **Frontend**      | React 18 · TypeScript · Vite 5               |
-| **Styling**       | TailwindCSS 3 · shadcn/ui (Radix primitives) |
-| **Charts**        | Recharts 2 (area charts with gradient fill)  |
-| **State**         | TanStack React Query · Custom hooks          |
-| **Routing**       | React Router DOM 6                           |
-| **Backend**       | Node.js (ESM) · Express 5                    |
-| **Data Fetching** | yahoo-finance2 · axios · cheerio             |
-| **Icons**         | Lucide React                                 |
-
----
-
-## 🚀 Getting Started
-
-### Prerequisites
-
-- **Node.js** ≥ 18
-- **npm** ≥ 9
-- **Docker** (optional, for containerized setup)
-
----
-
-### Option 1: Local Setup (without Docker)
+You need [Node.js 22](https://nodejs.org).
 
 ```bash
-# 1. Clone the repository
-git clone https://github.com/your-username/market-pulse.git
+git clone https://github.com/rajarammohan0203/market-pulse.git
 cd market-pulse
-
-# 2. Install dependencies
-npm install
-
-# 3. Start both frontend + backend
-npm run dev:full
+npm ci
+npm run build
+npm start          # open http://localhost:3055
 ```
 
-This starts:
+No `.env` file and no keys are needed. For another port: `PORT=3056 npm start`.
 
-- **Frontend** → `http://localhost:8080` (Vite dev server)
-- **Backend API** → `http://localhost:3001` (Express server)
-
-Open `http://localhost:8080` in your browser.
-
-#### Available Scripts
-
-| Script     | Command            | Description                 |
-| ---------- | ------------------ | --------------------------- |
-| `dev`      | `npm run dev`      | Frontend only (Vite)        |
-| `dev:full` | `npm run dev:full` | Frontend + Backend together |
-| `build`    | `npm run build`    | Production build            |
-| `test`     | `npm run test`     | Run unit tests (Vitest)     |
-| `lint`     | `npm run lint`     | ESLint check                |
-
----
-
-### Option 2: Docker Setup 🐳
-
-The project includes a **multi-stage Dockerfile** following best practices:
+**While you change the code** (the page updates by itself):
 
 ```bash
-# 1. Build the Docker image
+npm run dev:full   # open http://localhost:8080
+```
+
+**With Docker** (image of about 55 MB, does not run as root):
+
+```bash
 docker build -t marketpulse .
-
-# 2. Run the container
-docker run -d \
-  --name marketpulse \
-  -p 8080:8080 \
-  -p 3001:3001 \
-  marketpulse
+docker run -d --name marketpulse -p 3055:3055 marketpulse
 ```
 
-Open `http://localhost:8080` in your browser.
+**Check your work:**
 
-#### Docker Commands Reference
+| Command | What it does |
+| --- | --- |
+| `npm test` | Runs all tests |
+| `npm run typecheck` | Checks TypeScript |
+| `npm run lint` | Checks code style |
+| `node scripts/verify-deployment.js [url]` | Checks the prices, charts and news of a running server |
+| `node scripts/check-security.js [url]` | Tries simple attacks on your own running server |
 
-```bash
-# Build with a specific tag
-docker build -t marketpulse:v1.0 .
-
-# Run in foreground (see logs)
-docker run --rm -p 8080:8080 -p 3001:3001 marketpulse
-
-# Run in background
-docker run -d --name marketpulse -p 8080:8080 -p 3001:3001 marketpulse
-
-# View logs
-docker logs -f marketpulse
-
-# Stop and remove
-docker stop marketpulse && docker rm marketpulse
-
-# Check health status
-docker inspect --format='{{.State.Health.Status}}' marketpulse
-```
-
-#### Dockerfile Best Practices Used
-
-| Practice              | Implementation                                                   |
-| --------------------- | ---------------------------------------------------------------- |
-| **Multi-stage build** | 3 stages: deps → builder → runner (smaller final image)          |
-| **Layer caching**     | `package.json` copied first, `npm ci` cached when deps unchanged |
-| **Non-root user**     | Container runs as `appuser:appgroup` (UID 1001)                  |
-| **Minimal image**     | Only production deps + built assets in final stage               |
-| **Health check**      | Pings `/api/market-data` every 30s                               |
-| **Alpine base**       | `node:20-alpine` for smallest image size                         |
-| **npm ci**            | Deterministic installs from lockfile                             |
-| **Cache cleanup**     | `npm cache clean --force` after install                          |
-
----
-
-## ✅ Verification & Testing
-
-To verify the deployment health, API integrity, and chart data, run the included verification script:
-
-```bash
-node scripts/verify-deployment.js
-```
-
-**Checks Performed:**
-
-- **Health Check:** Verifies Root URL serving HTML
-- **Real-Time Data:** Checks 41+ assets for valid prices and 52-week high/low data
-- **Charts:** Verifies 5-Year historical data fetching for key assets (Gold, Nifty 50, USD/INR, Petrol)
-
-**Expected Output:**
-
-```text
-✅ Root URL (Dashboard) is reachable and serving HTML
-✅ Market Data API is reachable (41 assets found)
-✅ All assets have valid real-time price data
-✅ Gold (24K) 5Y Chart: 52 points fetched in 134ms
-✅ Nifty 50 5Y Chart: 60 points fetched in 66ms
-✅ USD/INR 5Y Chart: 60 points fetched in 71ms
-✅ Petrol (Chennai) 5Y Chart: 61 points fetched in 1ms
-✅ 🎉 Verification SUCCESSFUL! All systems GO.
-```
-
----
-
-## 🛑 Stopping & Troubleshooting
-
-### How to Stop the Application
-
-**Docker:**
-
-```bash
-# Stop and remove the container
-docker stop marketpulse && docker rm marketpulse
-```
-
-**Local Setup:**
-
-- Press `Ctrl + C` in the terminal window(s) running the server/client.
-
-### Checking Logs
-
-**Docker:**
-
-```bash
-# View real-time logs
-docker logs -f marketpulse
-
-# View last 100 lines
-docker logs --tail 100 marketpulse
-```
-
-**Local Setup:**
-
-- Check the terminal output where you started `npm run dev:full`.
-
-### Docker Troubleshooting
-
-If the container is behaving unexpectedly:
-
-1.  **Access the container shell:**
-
-    ```bash
-    docker exec -it marketpulse sh
-    # Now you are inside the container. You can run:
-    # wget -qO- http://localhost:3001/api/market-data  (Test API)
-    # ls -la /app/dist                                  (Check frontend files)
-    # exit                                              (Exit container)
-    ```
-
-2.  **Clean up Docker resources:**
-    ```bash
-    # Remove unused containers, networks, and images (dangling)
-    docker system prune
-    ```
-
----
-
-## 📁 Project Structure
+## Project structure
 
 ```
 market-pulse/
-├── Dockerfile                 # Multi-stage production build
-├── .dockerignore              # Files excluded from Docker context
-├── package.json               # Dependencies & scripts
-├── vite.config.ts             # Vite build configuration
-├── tailwind.config.ts         # TailwindCSS theme & dark mode
-├── server/
-│   └── index.js               # Express backend (API + scraping)
-├── src/
-│   ├── App.tsx                # Root component with routing
-│   ├── main.tsx               # Entry point
-│   ├── pages/
-│   │   └── Index.tsx          # Main dashboard (all tabs)
-│   ├── components/
-│   │   ├── Header.tsx         # Clock, date, refresh button
-│   │   ├── MarketTicker.tsx   # Scrolling price banner
-│   │   ├── DesktopSidebar.tsx # Navigation sidebar
-│   │   ├── AssetCard.tsx      # Asset price card
-│   │   ├── MainChart.tsx      # Interactive chart
-│   │   ├── WatchlistPanel.tsx # Favorites panel
-│   │   ├── GoldCalculator.tsx # Weight/purity calculator
-│   │   └── ui/               # shadcn/ui primitives (49 components)
-│   └── hooks/
-│       ├── useMarketData.ts   # Data polling (60s interval)
-│       └── useWatchlist.ts    # Watchlist persistence
-└── docs/
-    └── README.md              # Detailed technical documentation
+├── src/                 The pages (browser)
+│   ├── pages/           Main page, which opens all other pages
+│   ├── components/      One file for each page or part of a page
+│   ├── hooks/           Loading prices, saved stocks, alerts
+│   ├── lib/             Maths and rules without design: tax, loans, goals, market hours
+│   └── data/            Maps and official numbers
+├── server/              The API: app.js (addresses), market.js (prices), sources.js (other websites)
+├── api/index.js         Starts the same API on Vercel
+├── scripts/             Checks, and updates of the lists (Nifty 100, funds, taxes)
+├── docs/                Developer guide and release guide
+├── .github/workflows/   The pipeline
+├── Dockerfile           Small image for Docker and Render
+└── vercel.json          Settings for Vercel
 ```
 
----
+Tests are next to the file they test, for example `tax.ts` and `tax.test.ts`.
 
-## 📖 Detailed Documentation
+## Workflow: from code to live website
 
-For comprehensive technical documentation including:
+```mermaid
+flowchart LR
+    branch["New branch"] --> pr["Pull request"]
+    pr --> checks{"Checks on GitHub"}
+    checks -->|"a check fails"| fix["Repair it"]
+    fix --> pr
+    checks -->|"all green"| merge["Merge to main"]
+    merge --> build["Vercel builds, and waits for the checks"]
+    build --> live["Live website"]
+    live --> tag["Version tag and GitHub release"]
+    live -->|"a problem"| back["Instant Rollback"]
+```
 
-- Complete data flow diagrams (Mermaid)
-- All 40+ assets with Yahoo symbols
-- Caching strategy details
-- Chart system internals
-- Frontend component breakdown
+The checks: code style, TypeScript, all tests, build, known security problems in packages, a start in Docker, and simple attacks on the running app.
 
-See **[docs/README.md](docs/README.md)**
+Setting up Vercel, a new version, rollback, and what to do during an attack: **[docs/DEPLOY.md](docs/DEPLOY.md)**. The version is in `package.json` and at the bottom of every page.
 
----
+## Security and privacy
 
-## 📸 Application Screenshots
+- What you own and type stays in your browser. For live prices and news, the server gets the names of your companies, never how many shares you have.
+- There are no accounts, passwords, cookies for advertising, or trackers.
+- Security headers allow only the app's own scripts, and no other website can read the API from a browser.
+- The server limits how often it asks other websites, so many visitors cannot overload them.
 
-### Dashboard — Commodities Overview
+Found a security problem? Please do not write it in a public issue. Use **Security > Report a vulnerability** on GitHub.
 
-![Dashboard showing all commodities with real-time prices from TradingEconomics](docs/images/dashboard-commodities.png)
+## Limits
 
-### Chart Detail — Gold 22K Weekly View
+- Prices can be 15 minutes late or more, and a source can be wrong.
+- Total Wealth, Goals, Loans and Money Health Check are in rupees, with Indian rules.
+- Tax results are for a simple case: one employee without children.
+- Messages about falls and news come only while the app is open.
+- After a quiet time the first visit is slower, because the server starts again with an empty memory.
 
-![Gold 22K detailed chart with 1W timeframe, indices and fuel prices](docs/images/chart-detail.png)
+MarketPulse is for learning and personal use. **It is not investment advice.**
 
-### Currencies — All 12 INR Pairs
+## More documents
 
-![Currencies tab showing 12 INR pairs with day and 52-week ranges](docs/images/currencies.png)
-
----
-
-## 📄 License
-
-This project is for educational and personal use.
+| File | For whom |
+| --- | --- |
+| [docs/README.md](docs/README.md) | Developers: every file, every API address, the rules for prices, and the data sources |
+| [docs/DEPLOY.md](docs/DEPLOY.md) | The person who publishes a new version |
+| [SKILLS.md](SKILLS.md) | People and AI tools that change the code: the specification and step-by-step recipes |

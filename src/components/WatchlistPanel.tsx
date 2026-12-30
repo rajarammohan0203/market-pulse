@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Star, Bell, BellOff, Trash2, Plus, TrendingUp, TrendingDown } from "lucide-react";
-import { Asset } from "@/hooks/useMarketData";
+import { Star, Bell, BellOff, Trash2, Plus } from "lucide-react";
+import { Asset, flashClass, formatNumber, formatPrice, isTriggered } from "@/lib/market";
+import { Flag } from "@/components/Flag";
+import { ChangeBadge } from "@/components/ChangeBadge";
 import { PriceAlert } from "@/hooks/useWatchlist";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Sparkline } from "@/components/Sparkline";
 import {
   Dialog,
   DialogContent,
@@ -80,46 +81,37 @@ export const WatchlistPanel = ({
           <Card className="p-6 bg-card border-border text-center">
             <Star className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
             <p className="text-sm text-muted-foreground">No assets in watchlist</p>
-            <p className="text-xs text-muted-foreground mt-1">Click the ★ icon on any asset to add it</p>
+            <p className="text-xs text-muted-foreground mt-1">Tap the ★ icon on any asset to add it</p>
           </Card>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {watchlistAssets.map((asset) => {
-              const isPositive = asset.changePercent >= 0;
-              return (
+            {watchlistAssets.map((asset) => (
                 <Card
                   key={asset.id}
-                  className={`p-3 bg-card border-border cursor-pointer price-card relative ${
-                    asset.flashDirection === "up" ? "flash-positive" : asset.flashDirection === "down" ? "flash-negative" : ""
-                  }`}
-                  onClick={() => onSelect?.(asset)}
+                  className={`p-3 bg-card border-border cursor-pointer price-card relative ${flashClass(asset)}`}
                 >
                   <button
-                    onClick={(e) => { e.stopPropagation(); toggleWatchlist(asset.id); }}
-                    className="absolute top-2 right-2 p-1"
+                    onClick={() => toggleWatchlist(asset.id)}
+                    aria-label={`Remove ${asset.name} from watchlist`}
+                    className="absolute top-0 right-0 z-10 p-3"
                   >
                     <Star className="h-4 w-4 text-accent fill-accent" />
                   </button>
                   <div className="flex items-center gap-2 mb-2">
-                    {asset.flag && <span className="text-lg">{asset.flag}</span>}
+                    <Flag code={asset.flag} />
                     <div>
                       <p className="text-xs text-muted-foreground">{asset.symbol}</p>
-                      <p className="text-sm font-semibold text-foreground">{asset.name}</p>
+                      <button onClick={() => onSelect?.(asset)} className="text-left text-sm font-semibold text-foreground after:absolute after:inset-0 after:content-['']">{asset.name}</button>
                     </div>
                   </div>
                   <div className="flex items-end justify-between">
                     <p className="text-lg font-bold font-mono text-foreground">
-                      {asset.price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                      {formatPrice(asset.price, asset.unit)}
                     </p>
-                    <span className={`text-xs font-mono font-semibold px-2 py-0.5 rounded ${
-                      isPositive ? "text-positive bg-positive/10" : "text-negative bg-negative/10"
-                    }`}>
-                      {isPositive ? "+" : ""}{asset.changePercent.toFixed(2)}%
-                    </span>
+                    <ChangeBadge asset={asset} />
                   </div>
                 </Card>
-              );
-            })}
+            ))}
           </div>
         )}
       </div>
@@ -137,7 +129,7 @@ export const WatchlistPanel = ({
                 <Plus className="h-3 w-3" /> New Alert
               </Button>
             </DialogTrigger>
-            <DialogContent className="bg-card border-border">
+            <DialogContent className="bg-card border-border w-[calc(100%-2rem)] rounded-lg">
               <DialogHeader>
                 <DialogTitle>Create Price Alert</DialogTitle>
               </DialogHeader>
@@ -149,7 +141,7 @@ export const WatchlistPanel = ({
                   <SelectContent>
                     {assets.map((a) => (
                       <SelectItem key={a.id} value={a.id}>
-                        {a.flag ? `${a.flag} ` : ""}{a.name} ({a.symbol})
+                        {a.name} ({a.symbol})
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -165,6 +157,8 @@ export const WatchlistPanel = ({
                 </Select>
                 <Input
                   type="number"
+                  inputMode="decimal"
+                  aria-label="Target price"
                   value={alertPrice}
                   onChange={(e) => setAlertPrice(e.target.value)}
                   placeholder="Target price"
@@ -187,11 +181,7 @@ export const WatchlistPanel = ({
           <div className="space-y-2">
             {alerts.map((alert) => {
               const asset = assets.find((a) => a.id === alert.assetId);
-              const triggered = asset
-                ? alert.direction === "above"
-                  ? asset.price >= alert.targetPrice
-                  : asset.price <= alert.targetPrice
-                : false;
+              const triggered = isTriggered(alert, asset?.price);
 
               return (
                 <Card
@@ -205,8 +195,8 @@ export const WatchlistPanel = ({
                     <div>
                       <p className="text-sm font-semibold text-foreground">{alert.assetName}</p>
                       <p className="text-xs text-muted-foreground font-mono">
-                        {alert.direction === "above" ? "↑ Above" : "↓ Below"} {alert.targetPrice.toLocaleString("en-IN")}
-                        {asset && <span className="ml-2">Current: {asset.price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</span>}
+                        {alert.direction === "above" ? "↑ Above" : "↓ Below"} {formatNumber(alert.targetPrice)}
+                        {asset && <span className="ml-2">Current: {formatNumber(asset.price)}</span>}
                       </p>
                     </div>
                   </div>
@@ -217,8 +207,9 @@ export const WatchlistPanel = ({
                     <Button
                       size="sm"
                       variant="ghost"
+                      aria-label={`Delete alert for ${alert.assetName}`}
                       onClick={() => removeAlert(alert.id)}
-                      className="h-8 w-8 p-0 text-muted-foreground hover:text-negative"
+                      className="h-10 w-10 p-0 text-muted-foreground hover:text-negative"
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>

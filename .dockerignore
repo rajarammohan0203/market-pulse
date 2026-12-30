@@ -38,3 +38,14 @@ docs/
 logs
 *.log
 bun.lockb
+
+# Secrets
+.env
+.env.*
+
+# Tests, and files that only Vercel needs
+**/*.test.js
+**/*.test.ts
+**/*.test.tsx
+api
+vercel.json

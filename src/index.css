@@ -1,4 +1,8 @@
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700;800&display=swap');
+/* Our own copies of the fonts (Open Font License, see assets/fonts), so no other website is asked. The small files hold only ₹ and ₩. */
+@font-face { font-family: 'Inter'; src: url('./assets/fonts/inter.woff2') format('woff2'); font-weight: 300 800; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Inter'; src: url('./assets/fonts/inter-money.woff2') format('woff2'); font-weight: 300 800; font-display: swap; unicode-range: U+20A9, U+20B9; }
+@font-face { font-family: 'JetBrains Mono'; src: url('./assets/fonts/jetbrains-mono.woff2') format('woff2'); font-weight: 400 700; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'JetBrains Mono'; src: url('./assets/fonts/jetbrains-mono-money.woff2') format('woff2'); font-weight: 400 700; font-display: swap; unicode-range: U+20A9, U+20B9; }
 
 @tailwind base;
 @tailwind components;
@@ -22,7 +26,7 @@
     --secondary-foreground: 210 20% 85%;
 
     --muted: 220 15% 14%;
-    --muted-foreground: 215 12% 50%;
+    --muted-foreground: 215 14% 65%;
 
     --accent: 38 92% 50%;
     --accent-foreground: 0 0% 2%;
@@ -37,7 +41,7 @@
     --radius: 0.75rem;
 
     --positive: 142 71% 45%;
-    --negative: 0 72% 51%;
+    --negative: 0 90% 67%;
     --gold: 43 96% 56%;
     --silver: 210 11% 71%;
     --ticker-bg: 220 15% 5%;
@@ -63,7 +67,29 @@
     @apply border-border;
   }
 
+  html {
+    /* Phones must not make the letters bigger by themselves when you turn them */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  button,
+  a,
+  summary,
+  select {
+    /* No waiting for a double tap */
+    touch-action: manipulation;
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+
   body {
+    /* Room for the camera notch when a phone is held sideways */
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
     @apply bg-background text-foreground antialiased;
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
   }
@@ -146,6 +172,28 @@
     box-shadow: 0 8px 32px -8px hsl(var(--primary) / 0.15);
   }
 
+  @media (hover: none) {
+    /* Touch screens: do not leave a card lifted after a tap */
+    .price-card:hover {
+      @apply translate-y-0 shadow-none;
+    }
+  }
+
+  @media (max-width: 767px) {
+    /* iPhone zooms the page when a text box has letters smaller than 16px */
+    input,
+    select {
+      font-size: 16px !important;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .animate-ticker,
+    .animate-ping {
+      animation: none;
+    }
+  }
+
   /* Custom scrollbar for dark theme */
   ::-webkit-scrollbar {
     width: 6px;
@@ -174,6 +222,6 @@
 
   /* Bottom nav safe area */
   .pb-safe {
-    padding-bottom: env(safe-area-inset-bottom, 16px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 }
